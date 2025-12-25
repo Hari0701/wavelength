@@ -1,0 +1,63 @@
+name: wavelength
+description: "A YouTube music player with jam session features for couples."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # YouTube & Audio
+  youtube_explode_dart: ^2.2.3
+
+  # Firebase
+  firebase_core: ^4.3.0
+  firebase_database: ^12.1.1
+
+  # HTTP for YouTube API
+  http: ^1.2.0
+
+  # Audio Playback
+  just_audio: ^0.9.40
+  audio_service: ^0.18.15
+
+  # Background Service
+  flutter_background_service: ^5.0.10
+
+  # State Management
+  provider: ^6.1.1
+
+  # UUID for generating IDs
+  uuid: ^4.5.1
+
+  # UI Components
+  cached_network_image: ^3.4.1
+  flutter_slidable: ^3.1.1
+
+  # Permissions
+  permission_handler: ^11.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.2
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/icon.png"
+  adaptive_icon_background: "#0F0F0F"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/icon/
