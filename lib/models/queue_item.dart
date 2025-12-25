@@ -26,8 +26,16 @@ class QueueItem {
   factory QueueItem.fromJson(Map<String, dynamic> json) {
     return QueueItem(
       id: json['id'] ?? '',
-      song: Song.fromJson(json['song'] ?? {}),
-      addedBy: User.fromJson(json['addedBy'] ?? {}),
+      song: Song.fromJson(
+        json['song'] != null
+            ? Map<String, dynamic>.from(json['song'] as Map)
+            : {},
+      ),
+      addedBy: User.fromJson(
+        json['addedBy'] != null
+            ? Map<String, dynamic>.from(json['addedBy'] as Map)
+            : {},
+      ),
       addedAt: DateTime.fromMillisecondsSinceEpoch(json['addedAt'] ?? 0),
     );
   }

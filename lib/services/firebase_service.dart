@@ -65,9 +65,9 @@ class FirebaseService {
     }
 
     final updatedUsers = [...room.users, user];
-    await _database.child('rooms/$code/users').set(
-          updatedUsers.map((u) => u.toJson()).toList(),
-        );
+    await _database
+        .child('rooms/$code/users')
+        .set(updatedUsers.map((u) => u.toJson()).toList());
 
     return room.copyWith(users: updatedUsers);
   }
@@ -87,9 +87,9 @@ class FirebaseService {
       // Delete room if no users left
       await _database.child('rooms/$code').remove();
     } else {
-      await _database.child('rooms/$code/users').set(
-            updatedUsers.map((u) => u.toJson()).toList(),
-          );
+      await _database
+          .child('rooms/$code/users')
+          .set(updatedUsers.map((u) => u.toJson()).toList());
     }
   }
 
@@ -124,11 +124,18 @@ class FirebaseService {
   }
 
   // Add song to queue
-  Future<void> addToQueue(String code, QueueItem item, {bool addNext = false}) async {
+  Future<void> addToQueue(
+    String code,
+    QueueItem item, {
+    bool addNext = false,
+  }) async {
     final snapshot = await _database.child('rooms/$code/queue').get();
 
     List<QueueItem> queue = [];
-    if (snapshot.exists) {
+    bool wasEmpty =
+        !snapshot.exists || (snapshot.value as List?)?.isEmpty == true;
+
+    if (snapshot.exists && snapshot.value != null) {
       final queueData = List<Map<String, dynamic>>.from(
         (snapshot.value as List).map((e) => Map<String, dynamic>.from(e)),
       );
@@ -137,7 +144,9 @@ class FirebaseService {
 
     if (addNext) {
       // Get current index
-      final currentSnapshot = await _database.child('rooms/$code/currentSongIndex').get();
+      final currentSnapshot = await _database
+          .child('rooms/$code/currentSongIndex')
+          .get();
       final currentIndex = currentSnapshot.value as int? ?? -1;
 
       // Insert after current song
@@ -146,9 +155,20 @@ class FirebaseService {
       queue.add(item);
     }
 
-    await _database.child('rooms/$code/queue').set(
-          queue.map((q) => q.toJson()).toList(),
-        );
+    // Update queue
+    await _database
+        .child('rooms/$code/queue')
+        .set(queue.map((q) => q.toJson()).toList());
+
+    // If this was the first song added, set currentSongIndex to 0 AND start playing
+    if (wasEmpty && queue.isNotEmpty) {
+      await updatePlaybackState(
+        code: code,
+        currentSongIndex: 0,
+        isPlaying: true, // ← Add this!
+        positionMs: 0,
+      );
+    }
   }
 
   // Remove song from queue
@@ -164,9 +184,9 @@ class FirebaseService {
 
     final updatedQueue = queue.where((q) => q.id != itemId).toList();
 
-    await _database.child('rooms/$code/queue').set(
-          updatedQueue.map((q) => q.toJson()).toList(),
-        );
+    await _database
+        .child('rooms/$code/queue')
+        .set(updatedQueue.map((q) => q.toJson()).toList());
   }
 
   // Reorder queue
@@ -187,9 +207,9 @@ class FirebaseService {
     final item = queue.removeAt(oldIndex);
     queue.insert(newIndex, item);
 
-    await _database.child('rooms/$code/queue').set(
-          queue.map((q) => q.toJson()).toList(),
-        );
+    await _database
+        .child('rooms/$code/queue')
+        .set(queue.map((q) => q.toJson()).toList());
   }
 
   // Skip to next song
@@ -219,11 +239,7 @@ class FirebaseService {
         );
       } else {
         // End of queue
-        await updatePlaybackState(
-          code: code,
-          isPlaying: false,
-          positionMs: 0,
-        );
+        await updatePlaybackState(code: code, isPlaying: false, positionMs: 0);
       }
     }
   }

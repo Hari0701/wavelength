@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
@@ -31,14 +32,6 @@ class AudioPlayerService {
         androidStopForegroundOnPause: true,
       ),
     );
-
-    // Set up audio session for background playback
-    await _audioPlayer.setAudioSource(
-      AudioSource.uri(Uri.parse(''), tag: null),
-    ).catchError((_) {
-      // Ignore initial empty source error
-      return null;
-    });
   }
 
   // Load and play a song
@@ -46,17 +39,51 @@ class AudioPlayerService {
     try {
       _currentSong = song;
 
-      // Get audio stream URL using youtube_explode_dart
-      final manifest = await _ytExplode.videos.streamsClient.getManifest(song.videoId);
+      print('🎵 Loading song: ${song.title}');
 
-      // Get audio-only stream (best quality)
-      final audioStream = manifest.audioOnly.withHighestBitrate();
-
-      if (audioStream.url.toString().isEmpty) {
-        throw Exception('No audio stream available');
+      // First stop any existing playback
+      try {
+        await _audioPlayer.stop();
+      } catch (e) {
+        print('Note: Error stopping previous playback: $e');
       }
 
-      // Create media item
+      // Get fresh stream URL
+      print('🔍 Fetching stream manifest...');
+      final manifest = await _ytExplode.videos.streamsClient.getManifest(
+        song.videoId,
+      );
+
+      // Get the best audio stream - prefer MP4 for compatibility
+      AudioStreamInfo audioStream;
+      try {
+        final mp4Streams = manifest.audioOnly
+            .where((s) => s.container.name.toLowerCase() == 'mp4')
+            .toList();
+
+        if (mp4Streams.isNotEmpty) {
+          audioStream = mp4Streams.withHighestBitrate();
+          print('✅ Using MP4 audio stream');
+        } else {
+          audioStream = manifest.audioOnly.withHighestBitrate();
+          print(
+            '⚠️ Using ${audioStream.container.name} audio stream (MP4 not available)',
+          );
+        }
+      } catch (e) {
+        audioStream = manifest.audioOnly.withHighestBitrate();
+        print('⚠️ Using fallback audio stream: ${audioStream.container.name}');
+      }
+
+      print('🔗 Stream details:');
+      print('   Container: ${audioStream.container.name}');
+      print('   Codec: ${audioStream.codec}');
+      print('   Bitrate: ${audioStream.bitrate}');
+      print(
+        '   Size: ${(audioStream.size.totalBytes / 1024 / 1024).toStringAsFixed(2)} MB',
+      );
+
+      // Create media item for notifications
       final mediaItem = MediaItem(
         id: song.videoId,
         title: song.title,
@@ -68,17 +95,29 @@ class AudioPlayerService {
       // Update notification
       _audioHandler?.updateMediaItem(mediaItem);
 
-      // Load the audio stream
-      await _audioPlayer.setAudioSource(
-        AudioSource.uri(
-          Uri.parse(audioStream.url.toString()),
-          tag: mediaItem,
-        ),
+      print('🔄 Setting audio source...');
+
+      // Use ProxyAudioSource which uses youtube_explode's stream handling
+      // This bypasses YouTube's anti-bot detection
+      final audioSource = ProxyAudioSource(
+        videoId: song.videoId,
+        ytExplode: _ytExplode,
+        audioStream: audioStream,
+        tag: mediaItem,
       );
 
+      await _audioPlayer.setAudioSource(audioSource);
+
+      print('✅ Audio source set successfully');
+      print('▶️ Starting playback...');
+
+      // Start playback
       await _audioPlayer.play();
-    } catch (e) {
-      print('Error playing song: $e');
+
+      print('✅ Playback started successfully');
+    } catch (e, stackTrace) {
+      print('❌ Error playing song: $e');
+      print('Stack trace: $stackTrace');
       rethrow;
     }
   }
@@ -110,8 +149,8 @@ class AudioPlayerService {
   Stream<PlayerState> get playerStateStream => _audioPlayer.playerStateStream;
 
   // Listen to playback completion
-  Stream<void> get playbackCompletedStream =>
-      _audioPlayer.playerStateStream.where((state) => state.processingState == ProcessingState.completed);
+  Stream<void> get playbackCompletedStream => _audioPlayer.playerStateStream
+      .where((state) => state.processingState == ProcessingState.completed);
 
   // Check if playing
   bool get isPlaying => _audioPlayer.playing;
@@ -126,5 +165,71 @@ class AudioPlayerService {
   void dispose() {
     _audioPlayer.dispose();
     _ytExplode.close();
+  }
+}
+
+/// Custom audio source that proxies YouTube streams through youtube_explode
+/// This properly handles YouTube's authentication and anti-bot measures
+class ProxyAudioSource extends StreamAudioSource {
+  final String videoId;
+  final YoutubeExplode ytExplode;
+  final AudioStreamInfo audioStream;
+  @override
+  final MediaItem? tag;
+
+  ProxyAudioSource({
+    required this.videoId,
+    required this.ytExplode,
+    required this.audioStream,
+    this.tag,
+  });
+
+  @override
+  Future<StreamAudioResponse> request([int? start, int? end]) async {
+    try {
+      // Use youtube_explode's stream client which handles auth properly
+      final stream = ytExplode.videos.streamsClient.get(audioStream);
+
+      // Calculate content length
+      final totalBytes = audioStream.size.totalBytes;
+      final startByte = start ?? 0;
+      final endByte = end ?? totalBytes;
+      final contentLength = endByte - startByte;
+
+      // If seeking, skip to the requested position
+      Stream<List<int>> responseStream = stream;
+      if (startByte > 0) {
+        int bytesSkipped = 0;
+        responseStream = stream.transform(
+          StreamTransformer<List<int>, List<int>>.fromHandlers(
+            handleData: (data, sink) {
+              if (bytesSkipped < startByte) {
+                final toSkip = startByte - bytesSkipped;
+                if (toSkip >= data.length) {
+                  bytesSkipped += data.length;
+                  return; // Skip entire chunk
+                } else {
+                  bytesSkipped = startByte;
+                  sink.add(data.sublist(toSkip));
+                }
+              } else {
+                sink.add(data);
+              }
+            },
+          ),
+        );
+      }
+
+      return StreamAudioResponse(
+        sourceLength: totalBytes,
+        contentLength: contentLength,
+        offset: startByte,
+        stream: responseStream,
+        contentType: 'audio/${audioStream.container.name}',
+      );
+    } catch (e) {
+      print('❌ ProxyAudioSource error: $e');
+      rethrow;
+    }
   }
 }

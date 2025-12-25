@@ -12,27 +12,58 @@ import 'theme/app_theme.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Firebase
   await Firebase.initializeApp();
 
-  // Initialize audio service
-  final audioService = AudioPlayerService();
-  await audioService.initialize();
-
-  runApp(WavelengthApp(audioService: audioService));
+  runApp(const WavelengthApp());
 }
 
-class WavelengthApp extends StatelessWidget {
-  final AudioPlayerService audioService;
+class WavelengthApp extends StatefulWidget {
+  const WavelengthApp({super.key});
 
-  const WavelengthApp({super.key, required this.audioService});
+  @override
+  State<WavelengthApp> createState() => _WavelengthAppState();
+}
+
+class _WavelengthAppState extends State<WavelengthApp> {
+  late AudioPlayerService audioService;
+  late FirebaseService firebaseService;
+  late SyncService syncService;
+  bool _isInitialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    audioService = AudioPlayerService();
+    firebaseService = FirebaseService();
+    syncService = SyncService(firebaseService, audioService);
+
+    // Initialize audio AFTER first frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initializeServices();
+    });
+  }
+
+  Future<void> _initializeServices() async {
+    try {
+      await audioService.initialize();
+      setState(() {
+        _isInitialized = true;
+      });
+      print('✅ All services initialized');
+    } catch (e) {
+      print('❌ Service initialization error: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    audioService.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Initialize services
-    final firebaseService = FirebaseService();
-    final syncService = SyncService(firebaseService, audioService);
-
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(

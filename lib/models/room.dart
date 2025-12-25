@@ -46,12 +46,16 @@ class Room {
   factory Room.fromJson(Map<String, dynamic> json) {
     return Room(
       code: json['code'] ?? '',
-      users: (json['users'] as List?)
-              ?.map((u) => User.fromJson(u))
+      users:
+          (json['users'] as List?)
+              ?.map((u) => User.fromJson(Map<String, dynamic>.from(u as Map)))
               .toList() ??
           [],
-      queue: (json['queue'] as List?)
-              ?.map((q) => QueueItem.fromJson(q))
+      queue:
+          (json['queue'] as List?)
+              ?.map(
+                (q) => QueueItem.fromJson(Map<String, dynamic>.from(q as Map)),
+              )
               .toList() ??
           [],
       currentSongIndex: json['currentSongIndex'],
