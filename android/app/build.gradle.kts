@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.wavelength.wavelength"
+    namespace = "com.wavelength.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
