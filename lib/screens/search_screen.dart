@@ -1,0 +1,277 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:uuid/uuid.dart';
+import '../models/song.dart';
+import '../models/queue_item.dart';
+import '../services/youtube_service.dart';
+import '../providers/room_provider.dart';
+
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key});
+
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  final _searchController = TextEditingController();
+  final _youtubeService = YouTubeService();
+
+  List<Song> _searchResults = [];
+  bool _isSearching = false;
+  String? _selectedLanguage;
+
+  final List<String> _languages = [
+    'Hindi',
+    'Tamil',
+    'Telugu',
+    'Malayalam',
+    'Japanese',
+    'English',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTrending();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadTrending() async {
+    setState(() => _isSearching = true);
+    try {
+      final results = await _youtubeService.getTrendingMusic(
+        language: _selectedLanguage?.toLowerCase() ?? 'english',
+      );
+      setState(() => _searchResults = results);
+    } catch (e) {
+      _showError('Failed to load trending music');
+    } finally {
+      setState(() => _isSearching = false);
+    }
+  }
+
+  Future<void> _search(String query) async {
+    if (query.trim().isEmpty) {
+      _loadTrending();
+      return;
+    }
+
+    setState(() => _isSearching = true);
+    try {
+      final results = await _youtubeService.searchSongs(
+        query,
+        language: _selectedLanguage?.toLowerCase(),
+      );
+      setState(() => _searchResults = results);
+    } catch (e) {
+      _showError('Failed to search');
+    } finally {
+      setState(() => _isSearching = false);
+    }
+  }
+
+  Future<void> _addToQueue(Song song, {bool addNext = false}) async {
+    final roomProvider = context.read<RoomProvider>();
+    final currentUser = roomProvider.currentUser;
+
+    if (currentUser == null) return;
+
+    try {
+      final queueItem = QueueItem(
+        id: const Uuid().v4(),
+        song: song,
+        addedBy: currentUser,
+        addedAt: DateTime.now(),
+      );
+
+      await roomProvider.addToQueue(queueItem, addNext: addNext);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(addNext ? 'Added to play next' : 'Added to queue'),
+            duration: const Duration(seconds: 1),
+          ),
+        );
+      }
+    } catch (e) {
+      _showError('Failed to add to queue');
+    }
+  }
+
+  void _showAddOptions(Song song) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.play_arrow),
+              title: const Text('Play Next'),
+              onTap: () {
+                Navigator.pop(context);
+                _addToQueue(song, addNext: true);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.queue),
+              title: const Text('Add to Queue'),
+              onTap: () {
+                Navigator.pop(context);
+                _addToQueue(song);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  String _formatDuration(Duration duration) {
+    String twoDigits(int n) => n.toString().padLeft(2, '0');
+    final minutes = duration.inMinutes.remainder(60);
+    final seconds = duration.inSeconds.remainder(60);
+    return '$minutes:${twoDigits(seconds)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Search Music'),
+      ),
+      body: Column(
+        children: [
+          // Search Bar
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search for songs...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          _loadTrending();
+                        },
+                      )
+                    : null,
+              ),
+              onSubmitted: _search,
+              onChanged: (value) => setState(() {}),
+            ),
+          ),
+
+          // Language Filter
+          SizedBox(
+            height: 50,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: _languages.length,
+              itemBuilder: (context, index) {
+                final language = _languages[index];
+                final isSelected = _selectedLanguage == language;
+
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: Text(language),
+                    selected: isSelected,
+                    onSelected: (selected) {
+                      setState(() {
+                        _selectedLanguage = selected ? language : null;
+                      });
+                      if (_searchController.text.isEmpty) {
+                        _loadTrending();
+                      } else {
+                        _search(_searchController.text);
+                      }
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          // Results
+          Expanded(
+            child: _isSearching
+                ? const Center(child: CircularProgressIndicator())
+                : _searchResults.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No results found',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: _searchResults.length,
+                        itemBuilder: (context, index) {
+                          final song = _searchResults[index];
+                          return _buildSongTile(song);
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSongTile(Song song) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: CachedNetworkImage(
+          imageUrl: song.thumbnailUrl,
+          width: 60,
+          height: 60,
+          fit: BoxFit.cover,
+          placeholder: (context, url) => Container(
+            color: Theme.of(context).cardTheme.color,
+            child: const Icon(Icons.music_note),
+          ),
+          errorWidget: (context, url, error) => Container(
+            color: Theme.of(context).cardTheme.color,
+            child: const Icon(Icons.music_note),
+          ),
+        ),
+      ),
+      title: Text(
+        song.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        '${song.channelName} • ${_formatDuration(song.duration)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: IconButton(
+        icon: const Icon(Icons.more_vert),
+        onPressed: () => _showAddOptions(song),
+      ),
+      onTap: () => _addToQueue(song, addNext: true),
+    );
+  }
+}

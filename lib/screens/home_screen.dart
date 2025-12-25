@@ -1,0 +1,152 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/room_provider.dart';
+import '../widgets/player_widget.dart';
+import '../widgets/queue_widget.dart';
+import 'search_screen.dart';
+import 'welcome_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _showQueue = false;
+
+  Future<void> _leaveRoom() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave Room'),
+        content: const Text('Are you sure you want to leave this room?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      await context.read<RoomProvider>().leaveRoom();
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+        );
+      }
+    }
+  }
+
+  void _showRoomInfo() {
+    final roomProvider = context.read<RoomProvider>();
+    final room = roomProvider.currentRoom;
+
+    if (room == null) return;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Room Info'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Room Code: ${room.code}',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            const Text('Connected Users:'),
+            const SizedBox(height: 8),
+            ...room.users.map(
+              (user) => Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Text(user.emoji, style: const TextStyle(fontSize: 24)),
+                    const SizedBox(width: 8),
+                    Text(user.name),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Consumer<RoomProvider>(
+          builder: (context, roomProvider, _) {
+            final room = roomProvider.currentRoom;
+            return Text('Room ${room?.code ?? ""}');
+          },
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            onPressed: _showRoomInfo,
+          ),
+          IconButton(
+            icon: const Icon(Icons.exit_to_app),
+            onPressed: _leaveRoom,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Player Section
+          Expanded(
+            child: _showQueue ? const QueueWidget() : const PlayerWidget(),
+          ),
+        ],
+      ),
+      floatingActionButton: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          // Search FAB
+          FloatingActionButton(
+            heroTag: 'search',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SearchScreen()),
+              );
+            },
+            child: const Icon(Icons.search),
+          ),
+          const SizedBox(height: 16),
+
+          // Queue toggle FAB
+          FloatingActionButton.extended(
+            heroTag: 'queue',
+            onPressed: () => setState(() => _showQueue = !_showQueue),
+            icon: Icon(_showQueue ? Icons.play_circle : Icons.queue_music),
+            label: Text(_showQueue ? 'Player' : 'Queue'),
+          ),
+        ],
+      ),
+    );
+  }
+}
