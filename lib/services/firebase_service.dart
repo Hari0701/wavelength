@@ -1,0 +1,241 @@
+import 'dart:math';
+import 'package:firebase_database/firebase_database.dart';
+import '../models/room.dart';
+import '../models/user.dart';
+import '../models/queue_item.dart';
+
+class FirebaseService {
+  final DatabaseReference _database = FirebaseDatabase.instance.ref();
+
+  // Generate a random 6-digit room code
+  String generateRoomCode() {
+    final random = Random();
+    return (100000 + random.nextInt(900000)).toString();
+  }
+
+  // Create a new room
+  Future<Room> createRoom(User user) async {
+    String code = generateRoomCode();
+
+    // Check if code already exists, generate new one if needed
+    bool exists = await roomExists(code);
+    while (exists) {
+      code = generateRoomCode();
+      exists = await roomExists(code);
+    }
+
+    final room = Room(
+      code: code,
+      users: [user],
+      queue: [],
+      currentSongIndex: null,
+      isPlaying: false,
+      positionMs: 0,
+      lastUpdated: DateTime.now(),
+    );
+
+    await _database.child('rooms/$code').set(room.toJson());
+    return room;
+  }
+
+  // Check if room exists
+  Future<bool> roomExists(String code) async {
+    final snapshot = await _database.child('rooms/$code').get();
+    return snapshot.exists;
+  }
+
+  // Join an existing room
+  Future<Room?> joinRoom(String code, User user) async {
+    final snapshot = await _database.child('rooms/$code').get();
+
+    if (!snapshot.exists) {
+      return null;
+    }
+
+    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
+    final room = Room.fromJson(roomData);
+
+    if (room.isFull) {
+      throw Exception('Room is full');
+    }
+
+    // Check if user already in room
+    if (room.users.any((u) => u.id == user.id)) {
+      return room;
+    }
+
+    final updatedUsers = [...room.users, user];
+    await _database.child('rooms/$code/users').set(
+          updatedUsers.map((u) => u.toJson()).toList(),
+        );
+
+    return room.copyWith(users: updatedUsers);
+  }
+
+  // Leave room
+  Future<void> leaveRoom(String code, String userId) async {
+    final snapshot = await _database.child('rooms/$code').get();
+
+    if (!snapshot.exists) return;
+
+    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
+    final room = Room.fromJson(roomData);
+
+    final updatedUsers = room.users.where((u) => u.id != userId).toList();
+
+    if (updatedUsers.isEmpty) {
+      // Delete room if no users left
+      await _database.child('rooms/$code').remove();
+    } else {
+      await _database.child('rooms/$code/users').set(
+            updatedUsers.map((u) => u.toJson()).toList(),
+          );
+    }
+  }
+
+  // Listen to room updates
+  Stream<Room?> listenToRoom(String code) {
+    return _database.child('rooms/$code').onValue.map((event) {
+      if (!event.snapshot.exists) return null;
+
+      final data = Map<String, dynamic>.from(event.snapshot.value as Map);
+      return Room.fromJson(data);
+    });
+  }
+
+  // Update playback state
+  Future<void> updatePlaybackState({
+    required String code,
+    bool? isPlaying,
+    int? positionMs,
+    int? currentSongIndex,
+  }) async {
+    final updates = <String, dynamic>{
+      'lastUpdated': DateTime.now().millisecondsSinceEpoch,
+    };
+
+    if (isPlaying != null) updates['isPlaying'] = isPlaying;
+    if (positionMs != null) updates['positionMs'] = positionMs;
+    if (currentSongIndex != null) {
+      updates['currentSongIndex'] = currentSongIndex;
+    }
+
+    await _database.child('rooms/$code').update(updates);
+  }
+
+  // Add song to queue
+  Future<void> addToQueue(String code, QueueItem item, {bool addNext = false}) async {
+    final snapshot = await _database.child('rooms/$code/queue').get();
+
+    List<QueueItem> queue = [];
+    if (snapshot.exists) {
+      final queueData = List<Map<String, dynamic>>.from(
+        (snapshot.value as List).map((e) => Map<String, dynamic>.from(e)),
+      );
+      queue = queueData.map((q) => QueueItem.fromJson(q)).toList();
+    }
+
+    if (addNext) {
+      // Get current index
+      final currentSnapshot = await _database.child('rooms/$code/currentSongIndex').get();
+      final currentIndex = currentSnapshot.value as int? ?? -1;
+
+      // Insert after current song
+      queue.insert(currentIndex + 1, item);
+    } else {
+      queue.add(item);
+    }
+
+    await _database.child('rooms/$code/queue').set(
+          queue.map((q) => q.toJson()).toList(),
+        );
+  }
+
+  // Remove song from queue
+  Future<void> removeFromQueue(String code, String itemId) async {
+    final snapshot = await _database.child('rooms/$code/queue').get();
+
+    if (!snapshot.exists) return;
+
+    final queueData = List<Map<String, dynamic>>.from(
+      (snapshot.value as List).map((e) => Map<String, dynamic>.from(e)),
+    );
+    final queue = queueData.map((q) => QueueItem.fromJson(q)).toList();
+
+    final updatedQueue = queue.where((q) => q.id != itemId).toList();
+
+    await _database.child('rooms/$code/queue').set(
+          updatedQueue.map((q) => q.toJson()).toList(),
+        );
+  }
+
+  // Reorder queue
+  Future<void> reorderQueue(String code, int oldIndex, int newIndex) async {
+    final snapshot = await _database.child('rooms/$code/queue').get();
+
+    if (!snapshot.exists) return;
+
+    final queueData = List<Map<String, dynamic>>.from(
+      (snapshot.value as List).map((e) => Map<String, dynamic>.from(e)),
+    );
+    final queue = queueData.map((q) => QueueItem.fromJson(q)).toList();
+
+    if (oldIndex < newIndex) {
+      newIndex -= 1;
+    }
+
+    final item = queue.removeAt(oldIndex);
+    queue.insert(newIndex, item);
+
+    await _database.child('rooms/$code/queue').set(
+          queue.map((q) => q.toJson()).toList(),
+        );
+  }
+
+  // Skip to next song
+  Future<void> skipToNext(String code) async {
+    final snapshot = await _database.child('rooms/$code').get();
+
+    if (!snapshot.exists) return;
+
+    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
+    final room = Room.fromJson(roomData);
+
+    if (room.currentSongIndex == null) {
+      if (room.queue.isNotEmpty) {
+        await updatePlaybackState(
+          code: code,
+          currentSongIndex: 0,
+          positionMs: 0,
+        );
+      }
+    } else {
+      final nextIndex = room.currentSongIndex! + 1;
+      if (nextIndex < room.queue.length) {
+        await updatePlaybackState(
+          code: code,
+          currentSongIndex: nextIndex,
+          positionMs: 0,
+        );
+      } else {
+        // End of queue
+        await updatePlaybackState(
+          code: code,
+          isPlaying: false,
+          positionMs: 0,
+        );
+      }
+    }
+  }
+
+  // Clear queue
+  Future<void> clearQueue(String code) async {
+    await _database.child('rooms/$code').update({
+      'queue': [],
+      'currentSongIndex': null,
+      'isPlaying': false,
+      'positionMs': 0,
+      'lastUpdated': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+}
