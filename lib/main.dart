@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter/foundation.dart';
+
 import 'services/firebase_service.dart';
 import 'services/audio_service.dart';
 import 'services/sync_service.dart';
@@ -9,11 +11,11 @@ import 'providers/playback_provider.dart';
 import 'screens/welcome_screen.dart';
 import 'theme/app_theme.dart';
 
+const bool kRunServerDiagnosticsOnStartup = false;
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
   await Firebase.initializeApp();
-
   runApp(const WavelengthApp());
 }
 
@@ -38,7 +40,6 @@ class _WavelengthAppState extends State<WavelengthApp> {
     firebaseService = FirebaseService();
     syncService = SyncService(firebaseService, audioService);
 
-    // Initialize audio AFTER first frame
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeServices();
     });
@@ -47,15 +48,18 @@ class _WavelengthAppState extends State<WavelengthApp> {
   Future<void> _initializeServices() async {
     try {
       await audioService.initialize();
-      print('🚀 App started - Testing server connection...');
-      await audioService.testServerConnection();
+
+      if (kDebugMode && kRunServerDiagnosticsOnStartup) {
+        print('Running server diagnostics');
+      }
 
       setState(() {
         _isInitialized = true;
       });
-      print('✅ All services initialized');
+
+      print('All services initialized');
     } catch (e) {
-      print('❌ Service initialization error: $e');
+      print('Service initialization error: $e');
     }
   }
 

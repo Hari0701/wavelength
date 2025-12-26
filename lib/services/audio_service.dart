@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:http/http.dart' as http;
@@ -28,7 +27,7 @@ class AudioPlayerService {
 
   Future<void> initialize() async {
     if (_initialized) {
-      print('⚠️ AudioPlayerService already initialized');
+      print('AudioPlayerService already initialized');
       return;
     }
 
@@ -43,11 +42,9 @@ class AudioPlayerService {
         ),
       );
       _initialized = true;
-      print('✅ AudioPlayerService initialized');
-      print('📡 Using proxy: $PROXY_SERVER');
+      print('AudioPlayerService initialized');
     } catch (e) {
-      print('❌ Service initialization error: $e');
-      // Continue without audio service - player will still work
+      print('Service initialization error: $e');
       _initialized = true;
     }
   }
@@ -56,30 +53,29 @@ class AudioPlayerService {
   Future<String> _getWorkingServerUrl() async {
     // First try the hostname
     try {
-      print('🔍 Testing DNS resolution for hostname...');
+      print('Testing DNS resolution for hostname...');
       final response = await http
           .get(Uri.parse('$PROXY_SERVER/health'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        print('✅ Hostname works');
         return PROXY_SERVER;
       }
     } catch (e) {
-      print('⚠️ Hostname failed: $e');
+      print('Hostname failed: $e');
     }
 
     // If hostname fails, try IP
     try {
-      print('🔍 Trying IP address fallback...');
+      print('Trying IP address fallback...');
       final response = await http
           .get(Uri.parse('$PROXY_SERVER_IP/health'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        print('✅ IP address works');
+        print('IP address works');
         return PROXY_SERVER_IP;
       }
     } catch (e) {
-      print('⚠️ IP also failed: $e');
+      print('IP also failed: $e');
     }
 
     // Default to hostname
@@ -94,8 +90,6 @@ class AudioPlayerService {
     // Make a HEAD or GET request with a very long timeout to let yt-dlp finish
     for (int attempt = 1; attempt <= 3; attempt++) {
       try {
-        print('🎯 Attempt $attempt/3 to fetch stream URL...');
-
         // Use a GET request to trigger yt-dlp processing on the server
         // Follow redirects to get the final YouTube CDN URL
         final request = http.Request('GET', Uri.parse(url));
@@ -110,16 +104,11 @@ class AudioPlayerService {
           // Server is redirecting to the actual YouTube CDN URL
           final redirectUrl = streamedResponse.headers['location'];
           if (redirectUrl != null) {
-            print('✅ Got redirect URL from server');
             return redirectUrl;
           }
         }
-
-        // If no redirect, return the original proxy URL
-        print('✅ Using proxy stream URL');
         return url;
       } catch (e) {
-        print('❌ Attempt $attempt failed: $e');
         if (attempt == 3) {
           throw Exception(
             'Failed to fetch stream URL after 3 attempts. Server may be overloaded.',
@@ -134,29 +123,24 @@ class AudioPlayerService {
 
   // Wake up the server with retry logic
   Future<bool> wakeUpServer() async {
-    print('🔔 Waking up server...');
-
     final serverUrl = await _getWorkingServerUrl();
 
     // Try up to 3 times with increasing timeouts
     for (int attempt = 1; attempt <= 3; attempt++) {
       try {
-        print('📡 Attempt $attempt/3...');
         final response = await http
             .get(Uri.parse('$serverUrl/health'))
             .timeout(
-              Duration(seconds: 60 * attempt), // 60s, 120s, 180s
+              Duration(seconds: 60 * attempt),
               onTimeout: () => throw TimeoutException('Server wake-up timeout'),
             );
 
         if (response.statusCode == 200) {
-          print('✅ Server is ready!');
           return true;
         }
 
-        print('⚠️ Server returned status: ${response.statusCode}');
+        print('Server returned status: ${response.statusCode}');
       } catch (e) {
-        print('❌ Attempt $attempt failed: $e');
         if (attempt == 3) {
           return false;
         }
@@ -170,11 +154,7 @@ class AudioPlayerService {
   Future<void> playSong(Song song) async {
     try {
       _currentSong = song;
-      print('🎵 Loading: ${song.title}');
-      print('🎬 Video ID: ${song.videoId}');
-
-      // Wake up server first
-      print('⏳ Checking server status...');
+      print('Checking server status...');
       final serverReady = await wakeUpServer();
 
       if (!serverReady) {
@@ -197,21 +177,12 @@ class AudioPlayerService {
         await (_audioHandler as CustomAudioHandler).updateMediaItem(mediaItem);
       }
 
-      // Pre-fetch the direct stream URL from backend with extended timeout
-      // This allows yt-dlp to finish processing before we pass URL to ExoPlayer
-      print('🔗 Fetching stream URL from backend...');
       final streamUrl = await _getStreamUrl(song.videoId);
       if (streamUrl.length > 50) {
-        print('✅ Got stream URL: ${streamUrl.substring(0, 50)}...');
+        print('Got stream URL: ${streamUrl.substring(0, 50)}...');
       } else {
-        print('✅ Got stream URL: $streamUrl');
+        print('Got stream URL: $streamUrl');
       }
-      print(
-        '📝 Full URL type: ${streamUrl.contains('youtube') ? 'Direct YouTube CDN' : 'Proxy Server'}',
-      );
-
-      print('🔄 Setting audio source...');
-
       // Now set the pre-fetched stream URL
       final audioSource = AudioSource.uri(
         Uri.parse(streamUrl),
@@ -220,23 +191,18 @@ class AudioPlayerService {
 
       await _audioPlayer.setAudioSource(audioSource);
 
-      print('✅ Audio source set successfully');
+      print('Audio source set successfully');
 
-      print('▶️ Starting playback...');
       await _audioPlayer.play();
-      print('✅ Playback started! 🎉');
+      print('Playback started! 🎉');
 
       // Start keep-alive timer
       startKeepAlive();
     } on TimeoutException catch (e) {
-      print('⏱️ Timeout error: $e');
       throw Exception(
         'Loading timed out. The server might be busy. Please try again.',
       );
-    } catch (e, stackTrace) {
-      print('❌ Error playing song: $e');
-      print('Stack trace: $stackTrace');
-
+    } catch (e) {
       // Helpful error messages
       if (e.toString().contains('Failed host lookup')) {
         throw Exception('Cannot reach server. Check your internet connection.');
@@ -252,73 +218,6 @@ class AudioPlayerService {
     }
   }
 
-  // Add this to your audio_service.dart
-  Future<void> testServerConnection() async {
-    print('🧪 ===== TESTING SERVER CONNECTION =====');
-    print('🔗 Server URL: $PROXY_SERVER');
-
-    // Test basic connectivity first
-    try {
-      print('🌐 Testing basic internet connectivity...');
-      final googleTest = await InternetAddress.lookup('google.com');
-      print(
-        '✅ Internet works - can resolve google.com: ${googleTest.first.address}',
-      );
-    } catch (e) {
-      print('❌ NO INTERNET CONNECTION or DNS is completely broken');
-      print('💡 Check your WiFi/mobile data and DNS settings');
-      print('💡 Try: Settings → WiFi → Advanced → DNS → 8.8.8.8');
-      return;
-    }
-
-    // Test DNS resolution for our server
-    try {
-      print('🔍 Testing DNS resolution for Railway server...');
-      final addresses = await InternetAddress.lookup(
-        'wavelength-proxy-production.up.railway.app',
-      );
-      print('✅ DNS resolved to: ${addresses.map((a) => a.address).join(", ")}');
-    } catch (e) {
-      print('❌ DNS resolution failed for Railway domain: $e');
-      print('💡 Your device can reach internet but not Railway\'s domain');
-      print('💡 This might be a regional DNS issue or ISP blocking');
-    }
-
-    try {
-      print('📡 Attempting to reach /health endpoint...');
-      final stopwatch = Stopwatch()..start();
-
-      final response = await http
-          .get(Uri.parse('$PROXY_SERVER/health'))
-          .timeout(const Duration(seconds: 60));
-
-      stopwatch.stop();
-
-      print(
-        '✅ SUCCESS! Server responded in ${stopwatch.elapsed.inSeconds} seconds',
-      );
-      print('📊 Status Code: ${response.statusCode}');
-      print('📄 Response: ${response.body}');
-    } catch (e, stackTrace) {
-      print('❌ FAILED to connect to server');
-      print('❌ Error: $e');
-      print('❌ Stack: $stackTrace');
-
-      // Try IP fallback
-      try {
-        print('🔄 Trying IP address fallback...');
-        final response = await http
-            .get(Uri.parse('$PROXY_SERVER_IP/health'))
-            .timeout(const Duration(seconds: 30));
-        print('✅ IP fallback worked! Status: ${response.statusCode}');
-      } catch (e2) {
-        print('❌ IP fallback also failed: $e2');
-      }
-    }
-
-    print('🧪 ===== TEST COMPLETE =====');
-  }
-
   // Keep server awake while playing
   void startKeepAlive() {
     stopKeepAlive(); // Stop any existing timer
@@ -330,7 +229,7 @@ class AudioPlayerService {
         print('Keep-alive ping failed: $e');
       });
     });
-    print('🔔 Keep-alive started');
+    print('Keep-alive started');
   }
 
   void stopKeepAlive() {
@@ -400,6 +299,7 @@ class CustomAudioHandler extends BaseAudioHandler {
   }
 
   // Fixed: Return Future<void> instead of void
+  @override
   Future<void> updateMediaItem(MediaItem item) async {
     mediaItem.add(item);
   }
