@@ -83,7 +83,16 @@ class PlaybackProvider with ChangeNotifier {
     try {
       await _syncService.skipToNext();
     } catch (e) {
-      print('Error skipping: $e');
+      print('Error skipping to next: $e');
+    }
+  }
+
+  // Skip to previous
+  Future<void> skipToPrevious() async {
+    try {
+      await _syncService.skipToPrevious();
+    } catch (e) {
+      print('Error skipping to previous: $e');
     }
   }
 

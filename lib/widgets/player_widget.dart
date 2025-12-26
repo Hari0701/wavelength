@@ -4,8 +4,82 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/playback_provider.dart';
 import '../providers/room_provider.dart';
 
-class PlayerWidget extends StatelessWidget {
+class PlayerWidget extends StatefulWidget {
   const PlayerWidget({super.key});
+
+  @override
+  State<PlayerWidget> createState() => _PlayerWidgetState();
+}
+
+class _PlayerWidgetState extends State<PlayerWidget>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _animationController;
+  late Animation<Offset> _slideAnimation;
+  bool _isAnimating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _animationController = AnimationController(
+      duration: const Duration(milliseconds: 300),
+      vsync: this,
+    );
+    _slideAnimation = Tween<Offset>(begin: Offset.zero, end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _animationController,
+            curve: Curves.easeInOut,
+          ),
+        );
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    super.dispose();
+  }
+
+  void _handleSwipe(DragEndDetails details, PlaybackProvider playbackProvider) {
+    if (_isAnimating) return;
+
+    final velocity = details.primaryVelocity ?? 0;
+
+    if (velocity.abs() < 500) return; // Minimum swipe speed
+
+    setState(() => _isAnimating = true);
+
+    if (velocity > 0) {
+      // Swiped right - go to previous
+      _slideAnimation =
+          Tween<Offset>(begin: Offset.zero, end: const Offset(1.5, 0)).animate(
+            CurvedAnimation(
+              parent: _animationController,
+              curve: Curves.easeInOut,
+            ),
+          );
+
+      _animationController.forward().then((_) {
+        playbackProvider.skipToPrevious();
+        _animationController.reset();
+        setState(() => _isAnimating = false);
+      });
+    } else {
+      // Swiped left - go to next
+      _slideAnimation =
+          Tween<Offset>(begin: Offset.zero, end: const Offset(-1.5, 0)).animate(
+            CurvedAnimation(
+              parent: _animationController,
+              curve: Curves.easeInOut,
+            ),
+          );
+
+      _animationController.forward().then((_) {
+        playbackProvider.skipToNext();
+        _animationController.reset();
+        setState(() => _isAnimating = false);
+      });
+    }
+  }
 
   String _formatDuration(Duration duration) {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
@@ -38,25 +112,32 @@ class PlayerWidget extends StatelessWidget {
                   children: [
                     const SizedBox(height: 32),
 
-                    // Album Art
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 32),
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: CachedNetworkImage(
-                            imageUrl: currentSong.thumbnailUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => Container(
-                              color: Theme.of(context).cardTheme.color,
-                              child: const Center(
-                                child: CircularProgressIndicator(),
+                    // Album Art with Swipe Gesture
+                    GestureDetector(
+                      onHorizontalDragEnd: (details) =>
+                          _handleSwipe(details, playbackProvider),
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 32),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: SlideTransition(
+                            position: _slideAnimation,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: CachedNetworkImage(
+                                imageUrl: currentSong.thumbnailUrl,
+                                fit: BoxFit.cover,
+                                placeholder: (context, url) => Container(
+                                  color: Theme.of(context).cardTheme.color,
+                                  child: const Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                ),
+                                errorWidget: (context, url, error) => Container(
+                                  color: Theme.of(context).cardTheme.color,
+                                  child: const Icon(Icons.music_note, size: 80),
+                                ),
                               ),
-                            ),
-                            errorWidget: (context, url, error) => Container(
-                              color: Theme.of(context).cardTheme.color,
-                              child: const Icon(Icons.music_note, size: 80),
                             ),
                           ),
                         ),
@@ -113,8 +194,11 @@ class PlayerWidget extends StatelessWidget {
                               ),
                             ),
                             child: Slider(
-                              value: playbackProvider.position.inMilliseconds.toDouble(),
-                              max: playbackProvider.duration.inMilliseconds.toDouble().clamp(1.0, double.infinity),
+                              value: playbackProvider.position.inMilliseconds
+                                  .toDouble(),
+                              max: playbackProvider.duration.inMilliseconds
+                                  .toDouble()
+                                  .clamp(1.0, double.infinity),
                               onChanged: (value) {
                                 playbackProvider.seek(
                                   Duration(milliseconds: value.toInt()),
@@ -148,11 +232,11 @@ class PlayerWidget extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Skip to Next
+                        // Skip to Previous
                         IconButton(
-                          icon: const Icon(Icons.skip_next),
+                          icon: const Icon(Icons.skip_previous),
                           iconSize: 40,
-                          onPressed: playbackProvider.skipToNext,
+                          onPressed: playbackProvider.skipToPrevious,
                         ),
                         const SizedBox(width: 24),
 
@@ -172,8 +256,18 @@ class PlayerWidget extends StatelessWidget {
                             onPressed: playbackProvider.togglePlayPause,
                           ),
                         ),
+                        const SizedBox(width: 24),
+
+                        // Skip to Next
+                        IconButton(
+                          icon: const Icon(Icons.skip_next),
+                          iconSize: 40,
+                          onPressed: playbackProvider.skipToNext,
+                        ),
                       ],
                     ),
+
+                    const SizedBox(height: 24),
                   ],
                 ),
               ),

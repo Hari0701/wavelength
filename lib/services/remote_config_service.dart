@@ -23,9 +23,7 @@ class RemoteConfigService {
       );
 
       // Set default values
-      await _remoteConfig.setDefaults({
-        'youtube_api_key': '',
-      });
+      await _remoteConfig.setDefaults({'youtubeApiKey': ''});
 
       // Fetch and activate
       await _remoteConfig.fetchAndActivate();
@@ -43,7 +41,7 @@ class RemoteConfigService {
       print('Warning: Remote Config not initialized, returning empty string');
       return '';
     }
-    return _remoteConfig.getString('youtube_api_key');
+    return _remoteConfig.getString('youtubeApiKey');
   }
 
   // Method to force fetch new values

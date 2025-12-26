@@ -77,10 +77,7 @@ class SyncService {
   }
 
   // Update playback state (called by local user actions)
-  Future<void> updatePlayback({
-    bool? isPlaying,
-    int? positionMs,
-  }) async {
+  Future<void> updatePlayback({bool? isPlaying, int? positionMs}) async {
     if (_currentRoomCode == null) return;
 
     _isLocalUpdate = true;
@@ -118,6 +115,14 @@ class SyncService {
 
     _isLocalUpdate = true;
     await _firebaseService.skipToNext(_currentRoomCode!);
+  }
+
+  // Skip to previous
+  Future<void> skipToPrevious() async {
+    if (_currentRoomCode == null) return;
+
+    _isLocalUpdate = true;
+    await _firebaseService.skipToPrevious(_currentRoomCode!);
   }
 
   // Sync position periodically

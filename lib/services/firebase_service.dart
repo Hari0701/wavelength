@@ -165,7 +165,7 @@ class FirebaseService {
       await updatePlaybackState(
         code: code,
         currentSongIndex: 0,
-        isPlaying: true, // ← Add this!
+        isPlaying: true,
         positionMs: 0,
       );
     }
@@ -241,6 +241,29 @@ class FirebaseService {
         // End of queue
         await updatePlaybackState(code: code, isPlaying: false, positionMs: 0);
       }
+    }
+  }
+
+  // Skip to previous song
+  Future<void> skipToPrevious(String code) async {
+    final snapshot = await _database.child('rooms/$code').get();
+
+    if (!snapshot.exists) return;
+
+    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
+    final room = Room.fromJson(roomData);
+
+    if (room.currentSongIndex == null || room.currentSongIndex! <= 0) {
+      // Already at first song or no song playing, restart current song
+      await updatePlaybackState(code: code, positionMs: 0);
+    } else {
+      // Go to previous song
+      final previousIndex = room.currentSongIndex! - 1;
+      await updatePlaybackState(
+        code: code,
+        currentSongIndex: previousIndex,
+        positionMs: 0,
+      );
     }
   }
 

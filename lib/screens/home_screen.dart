@@ -62,9 +62,9 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Text(
               'Room Code: ${room.code}',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             const Text('Connected Users:'),
@@ -120,30 +120,73 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(
             child: _showQueue ? const QueueWidget() : const PlayerWidget(),
           ),
-        ],
-      ),
-      floatingActionButton: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          // Search FAB
-          FloatingActionButton(
-            heroTag: 'search',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SearchScreen()),
-              );
-            },
-            child: const Icon(Icons.search),
-          ),
-          const SizedBox(height: 16),
 
-          // Queue toggle FAB
-          FloatingActionButton.extended(
-            heroTag: 'queue',
-            onPressed: () => setState(() => _showQueue = !_showQueue),
-            icon: Icon(_showQueue ? Icons.play_circle : Icons.queue_music),
-            label: Text(_showQueue ? 'Player' : 'Queue'),
+          // Bottom Action Bar
+          Container(
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 8,
+                  offset: const Offset(0, -2),
+                ),
+              ],
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    // Queue/Player Toggle Button
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () =>
+                            setState(() => _showQueue = !_showQueue),
+                        icon: Icon(
+                          _showQueue ? Icons.play_circle : Icons.queue_music,
+                        ),
+                        label: Text(_showQueue ? 'Player' : 'Queue'),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+
+                    // Search Button
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SearchScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.search),
+                      label: const Text('Search'),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 16,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
