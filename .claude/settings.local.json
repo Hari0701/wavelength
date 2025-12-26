@@ -27,7 +27,10 @@
       "Bash(find:*)",
       "Bash(adb:*)",
       "Bash(pkill:*)",
-      "Bash(tee:*)"
+      "Bash(tee:*)",
+      "Bash(time curl -I \"https://wavelength-audio-proxy.onrender.com/api/stream/ip8o5hDFLhI\")",
+      "Bash(timeout 45 curl:*)",
+      "Bash(curl:*)"
     ]
   }
 }

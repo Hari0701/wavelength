@@ -47,6 +47,9 @@ class _WavelengthAppState extends State<WavelengthApp> {
   Future<void> _initializeServices() async {
     try {
       await audioService.initialize();
+      print('🚀 App started - Testing server connection...');
+      await audioService.testServerConnection();
+
       setState(() {
         _isInitialized = true;
       });
