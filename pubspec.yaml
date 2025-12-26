@@ -19,6 +19,7 @@ dependencies:
   # Firebase
   firebase_core: ^4.3.0
   firebase_database: ^12.1.1
+  firebase_remote_config: ^6.1.1
 
   # HTTP for YouTube API
   http: ^1.2.0

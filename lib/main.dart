@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'services/firebase_service.dart';
 import 'services/audio_service.dart';
 import 'services/sync_service.dart';
+import 'services/remote_config_service.dart';
 import 'providers/room_provider.dart';
 import 'providers/playback_provider.dart';
 import 'screens/welcome_screen.dart';
@@ -16,6 +17,10 @@ const bool kRunServerDiagnosticsOnStartup = false;
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+
+  // Initialize Remote Config
+  await RemoteConfigService().initialize();
+
   runApp(const WavelengthApp());
 }
 

@@ -1,4 +1,8 @@
+import '../services/remote_config_service.dart';
+
 class Config {
-  // YouTube Data API key from Wavelength Firebase project
-  static const String youtubeApiKey = 'AIzaSyBdQ23UEoyrnx-hUv2rhBMaxoYzB_0RkY0';
+  // YouTube Data API key from Firebase Remote Config
+  static String get youtubeApiKey {
+    return RemoteConfigService().youtubeApiKey;
+  }
 }
