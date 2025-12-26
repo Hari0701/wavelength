@@ -30,7 +30,6 @@ class _WavelengthAppState extends State<WavelengthApp> {
   late AudioPlayerService audioService;
   late FirebaseService firebaseService;
   late SyncService syncService;
-  bool _isInitialized = false;
 
   @override
   void initState() {
@@ -53,9 +52,7 @@ class _WavelengthAppState extends State<WavelengthApp> {
         print('Running server diagnostics');
       }
 
-      setState(() {
-        _isInitialized = true;
-      });
+      setState(() {});
 
       print('All services initialized');
     } catch (e) {
