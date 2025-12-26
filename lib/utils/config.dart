@@ -1,3 +1,4 @@
 class Config {
-  static const String youtubeApiKey = 'AIzaSyCHszZFkFRZSZjSFPaCrFqbW_JaErTBWYs';
+  // YouTube Data API key from Wavelength Firebase project
+  static const String youtubeApiKey = 'AIzaSyBdQ23UEoyrnx-hUv2rhBMaxoYzB_0RkY0';
 }

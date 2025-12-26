@@ -15,7 +15,19 @@
       "Bash(flutter logs:*)",
       "Bash(flutter devices:*)",
       "Bash(flutter emulators:*)",
-      "Bash(open:*)"
+      "Bash(open:*)",
+      "Bash(wc:*)",
+      "Bash(cat:*)",
+      "Bash(flutter clean:*)",
+      "Bash(flutter build:*)",
+      "Bash(flutter install:*)",
+      "Bash(adb install:*)",
+      "Bash(flutter run:*)",
+      "Bash(flutter pub upgrade:*)",
+      "Bash(find:*)",
+      "Bash(adb:*)",
+      "Bash(pkill:*)",
+      "Bash(tee:*)"
     ]
   }
 }
