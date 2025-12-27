@@ -2,44 +2,11 @@
   <!-- Background - Teal Green -->
   <rect width="1024" height="1024" fill="#055052"/>
 
-  <!-- Sound Waves (Top) -->
-  <g stroke="white" fill="none" stroke-linecap="round">
-    <!-- Inner wave -->
-    <path d="M 362 220 Q 512 160 662 220" stroke-width="35" opacity="0.9"/>
-    <!-- Middle wave -->
-    <path d="M 312 270 Q 512 190 712 270" stroke-width="30" opacity="0.8"/>
-    <!-- Outer wave -->
-    <path d="M 262 320 Q 512 220 762 320" stroke-width="25" opacity="0.7"/>
-  </g>
-
-  <!-- Headphones (Center) -->
+  <!-- Simple Sound Wave Symbol - Clean and Minimal -->
   <g fill="white">
-    <!-- Left ear cup -->
-    <ellipse cx="360" cy="480" rx="55" ry="65"/>
-    <ellipse cx="360" cy="480" rx="40" ry="50" fill="#055052"/>
-
-    <!-- Right ear cup -->
-    <ellipse cx="664" cy="480" rx="55" ry="65"/>
-    <ellipse cx="664" cy="480" rx="40" ry="50" fill="#055052"/>
-
-    <!-- Headband -->
-    <path d="M 360 420 Q 512 340 664 420" stroke="white" stroke-width="40" fill="none" stroke-linecap="round"/>
-    <path d="M 360 420 Q 512 360 664 420" stroke="#055052" stroke-width="20" fill="none"/>
-  </g>
-
-  <!-- Two People Icons (Bottom) -->
-  <g fill="white">
-    <!-- Person 1 (Left) -->
-    <circle cx="410" cy="720" r="35"/>
-    <ellipse cx="410" cy="810" rx="50" ry="70"/>
-
-    <!-- Person 2 (Right) -->
-    <circle cx="614" cy="720" r="35"/>
-    <ellipse cx="614" cy="810" rx="50" ry="70"/>
-  </g>
-
-  <!-- Connection symbol between people (optional) -->
-  <g stroke="white" fill="none" opacity="0.6">
-    <line x1="460" y1="760" x2="564" y2="760" stroke-width="8" stroke-linecap="round"/>
+    <!-- Three vertical bars of different heights (equalizer style) -->
+    <rect x="280" y="400" width="80" height="224" rx="40"/>
+    <rect x="472" y="300" width="80" height="424" rx="40"/>
+    <rect x="664" y="450" width="80" height="124" rx="40"/>
   </g>
 </svg>
