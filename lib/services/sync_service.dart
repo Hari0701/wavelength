@@ -20,6 +20,7 @@ class SyncService {
   bool _isSyncing = false;
   bool _isLocalUpdate = false;
   bool _isFirstSong = true; // Track if this is the first song
+  Room? _lastKnownRoomState; // Track the last known room state from Firebase
 
   final StreamController<bool> _syncingController =
       StreamController<bool>.broadcast();
@@ -61,6 +62,9 @@ class SyncService {
     if (_isSyncing) return;
     _isSyncing = true;
     _syncingController.add(true);
+
+    // Store the latest room state from Firebase
+    _lastKnownRoomState = room;
 
     try {
       final currentSong = room.currentSong;
@@ -177,7 +181,16 @@ class SyncService {
   }
 
   Future<void> _syncPosition() async {
-    if (_currentRoomCode == null || !_audioService.isPlaying) return;
+    // Don't sync if no room or if we're currently processing a room update
+    if (_currentRoomCode == null || _isSyncing) return;
+
+    // CRITICAL FIX: Check BOTH local playback state AND Firebase room state
+    // This prevents position updates when remote user has paused
+    // but local device hasn't received the pause event yet
+    final shouldSync = _audioService.isPlaying &&
+                      (_lastKnownRoomState?.isPlaying ?? false);
+
+    if (!shouldSync) return;
 
     final position = _audioService.position.inMilliseconds;
     await _firebaseService.updatePlaybackState(
@@ -235,6 +248,7 @@ class SyncService {
 
     _currentRoomCode = null;
     _isFirstSong = true; // Reset for next room
+    _lastKnownRoomState = null; // Clear room state
   }
 
   void dispose() {
