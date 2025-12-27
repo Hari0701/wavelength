@@ -155,11 +155,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           // Bottom Sheet Queue (YouTube Music style)
           DraggableScrollableSheet(
             controller: _sheetController,
-            initialChildSize: 0.1,
-            minChildSize: 0.1,
+            initialChildSize: 0.12,
+            minChildSize: 0.12,
             maxChildSize: 0.9,
             snap: true,
-            snapSizes: const [0.1, 0.5, 0.9],
+            snapSizes: const [0.12, 0.5, 0.9],
             builder: (context, scrollController) {
               return Container(
                 decoration: BoxDecoration(
@@ -169,15 +169,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.2),
-                      blurRadius: 10,
-                      offset: const Offset(0, -2),
+                      color: Colors.black.withOpacity(0.3),
+                      blurRadius: 15,
+                      offset: const Offset(0, -3),
                     ),
                   ],
                 ),
                 child: Column(
                   children: [
-                    // Drag handle
+                    // Drag handle area - more prominent
                     GestureDetector(
                       onTap: () {
                         // Toggle between minimized and expanded
@@ -189,7 +189,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           );
                         } else {
                           _sheetController.animateTo(
-                            0.1,
+                            0.12,
                             duration: const Duration(milliseconds: 300),
                             curve: Curves.easeOut,
                           );
@@ -197,16 +197,35 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       },
                       child: Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Theme.of(context).scaffoldBackgroundColor.withOpacity(0.95),
+                              Theme.of(context).scaffoldBackgroundColor,
+                            ],
+                          ),
+                        ),
                         child: Column(
                           children: [
-                            // Drag indicator
+                            // Prominent drag indicator bar
                             Container(
-                              width: 40,
-                              height: 4,
+                              width: 50,
+                              height: 5,
                               decoration: BoxDecoration(
-                                color: Theme.of(context).dividerColor,
-                                borderRadius: BorderRadius.circular(2),
+                                color: Theme.of(context).colorScheme.primary.withOpacity(0.5),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            // Small hint text
+                            Text(
+                              'Swipe up for queue',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.6),
+                                fontSize: 11,
                               ),
                             ),
                             const SizedBox(height: 8),
