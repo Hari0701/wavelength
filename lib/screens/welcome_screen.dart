@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user.dart';
 import '../providers/room_provider.dart';
 import '../providers/library_provider.dart';
@@ -17,35 +18,30 @@ class WelcomeScreen extends StatefulWidget {
 class _WelcomeScreenState extends State<WelcomeScreen> {
   final _nameController = TextEditingController();
   final _codeController = TextEditingController();
-  String _selectedEmoji = '🎵';
   bool _isLoading = false;
+  static const String _nameKey = 'user_name';
+  static const String _defaultEmoji = '🎵'; // Fixed emoji for all users
 
-  final List<String> _emojis = [
-    '🎵',
-    '🎸',
-    '🎹',
-    '🎤',
-    '🎧',
-    '🎼',
-    '🎺',
-    '🎷',
-    '🥁',
-    '🎻',
-    '🪕',
-    '🎶',
-    '💿',
-    '📻',
-    '🔊',
-    '🎭',
-    '❤️',
-    '💙',
-    '💚',
-    '💛',
-    '💜',
-    '🧡',
-    '💖',
-    '✨',
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedName();
+  }
+
+  Future<void> _loadSavedName() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedName = prefs.getString(_nameKey);
+    if (savedName != null && savedName.isNotEmpty) {
+      setState(() {
+        _nameController.text = savedName;
+      });
+    }
+  }
+
+  Future<void> _saveName(String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_nameKey, name);
+  }
 
   @override
   void dispose() {
@@ -63,10 +59,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final name = _nameController.text.trim();
+
+      // Save name for next time
+      await _saveName(name);
+
       final user = User(
         id: const Uuid().v4(),
-        name: _nameController.text.trim(),
-        emoji: _selectedEmoji,
+        name: name,
+        emoji: _defaultEmoji,
       );
 
       // Initialize library provider
@@ -97,10 +98,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final name = _nameController.text.trim();
+
+      // Save name for next time
+      await _saveName(name);
+
       final user = User(
         id: const Uuid().v4(),
-        name: _nameController.text.trim(),
-        emoji: _selectedEmoji,
+        name: name,
+        emoji: _defaultEmoji,
       );
 
       final roomProvider = context.read<RoomProvider>();
@@ -137,10 +143,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final name = _nameController.text.trim();
+
+      // Save name for next time
+      await _saveName(name);
+
       final user = User(
         id: const Uuid().v4(),
-        name: _nameController.text.trim(),
-        emoji: _selectedEmoji,
+        name: name,
+        emoji: _defaultEmoji,
       );
 
       final roomProvider = context.read<RoomProvider>();
@@ -164,9 +175,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -178,85 +190,44 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 40),
+              const SizedBox(height: 60),
 
-              // App logo/title
+              // App Icon/Logo
               Icon(
-                Icons.graphic_eq_rounded,
+                Icons.music_note,
                 size: 80,
                 color: Theme.of(context).colorScheme.primary,
               ),
-              const SizedBox(height: 16),
+
+              const SizedBox(height: 24),
+
+              // App Name
               Text(
                 'Wavelength',
                 style: Theme.of(context).textTheme.displayLarge,
                 textAlign: TextAlign.center,
               ),
+
               const SizedBox(height: 8),
+
               Text(
-                'Listen together, stay in sync',
+                'Your personal music experience',
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
 
               const SizedBox(height: 48),
 
+              // Name Input
               TextField(
                 controller: _nameController,
                 decoration: const InputDecoration(
-                  labelText: 'Your Name',
+                  hintText: 'Enter your name',
                   prefixIcon: Icon(Icons.person),
-                  floatingLabelStyle: TextStyle(color: Colors.white),
                 ),
+                enabled: !_isLoading,
                 textCapitalization: TextCapitalization.words,
-              ),
-
-              const SizedBox(height: 24),
-
-              // Emoji selector
-              Text(
-                'Choose your avatar',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 60,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _emojis.length,
-                  itemBuilder: (context, index) {
-                    final emoji = _emojis[index];
-                    final isSelected = emoji == _selectedEmoji;
-
-                    return GestureDetector(
-                      onTap: () => setState(() => _selectedEmoji = emoji),
-                      child: Container(
-                        width: 60,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? Theme.of(
-                                  context,
-                                ).colorScheme.primary.withValues(alpha: 0.2)
-                              : Theme.of(context).cardTheme.color,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: isSelected
-                                ? Theme.of(context).colorScheme.primary
-                                : Colors.transparent,
-                            width: 2,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            emoji,
-                            style: const TextStyle(fontSize: 32),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                onSubmitted: (_) => _listenPersonally(),
               ),
 
               const SizedBox(height: 40),
@@ -320,22 +291,23 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
               const SizedBox(height: 24),
 
-              // Join room section
+              // Room code input
               TextField(
                 controller: _codeController,
                 decoration: const InputDecoration(
-                  labelText: 'Room Code',
+                  hintText: 'Enter room code',
                   prefixIcon: Icon(Icons.tag),
                 ),
-                keyboardType: TextInputType.number,
-                maxLength: 6,
+                enabled: !_isLoading,
+                textCapitalization: TextCapitalization.characters,
               ),
 
               const SizedBox(height: 16),
 
+              // Join room button
               ElevatedButton.icon(
                 onPressed: _isLoading ? null : _joinRoom,
-                icon: const Icon(Icons.login),
+                icon: const Icon(Icons.group_add),
                 label: Text(_isLoading ? 'Joining...' : 'Join Room'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Theme.of(context).cardTheme.color,
