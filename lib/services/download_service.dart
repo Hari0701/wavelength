@@ -85,14 +85,12 @@ class DownloadService {
 
   // Download from YouTube directly
   Future<File?> _downloadFromYouTube(Song song) async {
-    final manifest = await _youtube.videos.streamsClient.getManifest(song.videoId);
+    final manifest = await _youtube.videos.streamsClient.getManifest(
+      song.videoId,
+    );
 
     // Get audio-only stream (best quality)
     final audioStream = manifest.audioOnly.withHighestBitrate();
-
-    if (audioStream == null) {
-      throw Exception('No audio stream available');
-    }
 
     // Get downloads directory
     final dir = await _getDownloadsDirectory();
@@ -112,7 +110,11 @@ class DownloadService {
 
       final progress = downloaded / totalSize;
       _updateProgress(song.videoId, progress);
-      await _db.updateDownloadStatus(song.videoId, DownloadStatus.downloading, progress: progress);
+      await _db.updateDownloadStatus(
+        song.videoId,
+        DownloadStatus.downloading,
+        progress: progress,
+      );
     }
 
     await fileStream.close();

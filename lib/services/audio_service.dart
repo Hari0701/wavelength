@@ -201,7 +201,9 @@ class AudioPlayerService {
       }
 
       // Check if song is downloaded locally
-      final downloadedPath = await _downloadService.getDownloadedFilePath(song.videoId);
+      final downloadedPath = await _downloadService.getDownloadedFilePath(
+        song.videoId,
+      );
 
       final AudioSource audioSource;
       if (downloadedPath != null) {
@@ -246,7 +248,7 @@ class AudioPlayerService {
       print('▶️ Play command sent');
 
       startKeepAlive();
-    } on TimeoutException catch (e) {
+    } on TimeoutException {
       // Clear loading on error
       _clearLoadingStates();
       throw Exception(
@@ -397,23 +399,25 @@ class CustomAudioHandler extends BaseAudioHandler {
 
   CustomAudioHandler(this._player, this._service) {
     // Initialize with default state
-    playbackState.add(PlaybackState(
-      controls: [
-        MediaControl.skipToPrevious,
-        MediaControl.play,
-        MediaControl.skipToNext,
-      ],
-      systemActions: const {
-        MediaAction.seek,
-        MediaAction.seekForward,
-        MediaAction.seekBackward,
-      },
-      androidCompactActionIndices: const [0, 1, 2],
-      processingState: AudioProcessingState.idle,
-      playing: false,
-      updatePosition: Duration.zero,
-      speed: 1.0,
-    ));
+    playbackState.add(
+      PlaybackState(
+        controls: [
+          MediaControl.skipToPrevious,
+          MediaControl.play,
+          MediaControl.skipToNext,
+        ],
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+        },
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: AudioProcessingState.idle,
+        playing: false,
+        updatePosition: Duration.zero,
+        speed: 1.0,
+      ),
+    );
 
     // Listen to player state changes and update notification
     _player.playbackEventStream.listen((event) {
@@ -437,9 +441,7 @@ class CustomAudioHandler extends BaseAudioHandler {
 
     // Also listen to position stream for progress updates
     _player.positionStream.listen((position) {
-      playbackState.add(
-        playbackState.value.copyWith(updatePosition: position),
-      );
+      playbackState.add(playbackState.value.copyWith(updatePosition: position));
     });
   }
 
