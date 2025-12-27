@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../models/user.dart';
 import '../services/audio_service.dart';
 import '../services/personal_playback_service.dart';
-import '../widgets/personal_player_widget.dart';
-import '../widgets/personal_queue_widget.dart';
+import '../providers/library_provider.dart';
 import 'home_feed_screen.dart';
 import 'search_screen.dart';
 import 'library_screen.dart';
@@ -25,6 +25,8 @@ class PersonalHomeScreen extends StatefulWidget {
 class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
   int _selectedIndex = 0;
   late PersonalPlaybackService _playbackService;
+  final DraggableScrollableController _sheetController =
+      DraggableScrollableController();
 
   @override
   void initState() {
@@ -37,6 +39,7 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
 
   @override
   void dispose() {
+    _sheetController.dispose();
     // Don't dispose audio service (it's shared)
     // Clean up callbacks and clear queue
     _playbackService.cleanup();
@@ -95,8 +98,21 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
     );
   }
 
+  String _formatDuration(Duration duration) {
+    String twoDigits(int n) => n.toString().padLeft(2, '0');
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final seconds = duration.inSeconds.remainder(60);
+
+    if (hours > 0) {
+      return '$hours:${twoDigits(minutes)}:${twoDigits(seconds)}';
+    }
+    return '$minutes:${twoDigits(seconds)}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Only Home and Player screens (no Queue tab anymore)
     final screens = [
       ChangeNotifierProvider.value(
         value: _playbackService,
@@ -104,11 +120,7 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
       ),
       ChangeNotifierProvider.value(
         value: _playbackService,
-        child: PersonalPlayerWidget(user: widget.user),
-      ),
-      ChangeNotifierProvider.value(
-        value: _playbackService,
-        child: const PersonalQueueWidget(),
+        child: _buildPlayerWithQueue(),
       ),
     ];
 
@@ -135,10 +147,10 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) {
-          if (index == 3) {
+          if (index == 2) {
             // Search
             _navigateToSearch();
-          } else if (index == 4) {
+          } else if (index == 3) {
             // Library
             _navigateToLibrary();
           } else {
@@ -156,16 +168,544 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
             label: 'Player',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.queue_music),
-            label: 'Queue',
-          ),
-          BottomNavigationBarItem(
             icon: Icon(Icons.search),
             label: 'Search',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.library_music),
             label: 'Library',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlayerWithQueue() {
+    return Consumer2<PersonalPlaybackService, LibraryProvider>(
+      builder: (context, playback, library, _) {
+        final currentSong = playback.currentSong;
+
+        if (currentSong == null) {
+          return _buildEmptyState();
+        }
+
+        return Stack(
+          children: [
+            // Player Section (full screen)
+            _buildPlayerSection(playback, library, currentSong),
+
+            // Bottom Sheet Queue (YouTube Music style)
+            DraggableScrollableSheet(
+              controller: _sheetController,
+              initialChildSize: 0.12,
+              minChildSize: 0.12,
+              maxChildSize: 0.9,
+              snap: true,
+              snapSizes: const [0.12, 0.5, 0.9],
+              builder: (context, scrollController) {
+                return Container(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(20),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.3),
+                        blurRadius: 15,
+                        offset: const Offset(0, -3),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      // Drag handle area
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Column(
+                          children: [
+                            // Larger drag indicator bar
+                            Container(
+                              width: 60,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withOpacity(0.5),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            // Hint text
+                            Text(
+                              'Swipe up for queue',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.color
+                                        ?.withOpacity(0.6),
+                                    fontSize: 11,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const Divider(height: 1),
+
+                      // Queue content
+                      Expanded(
+                        child: _buildQueueList(playback, scrollController),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPlayerSection(
+    PersonalPlaybackService playback,
+    LibraryProvider library,
+    dynamic currentSong,
+  ) {
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                const SizedBox(height: 45),
+
+                // Album Art
+                Container(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 24,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: CachedNetworkImage(
+                      imageUrl: currentSong.song.thumbnailUrl,
+                      fit: BoxFit.cover,
+                      placeholder: (context, url) => Container(
+                        color: Theme.of(context).cardTheme.color,
+                        child: const Center(
+                          child: CircularProgressIndicator(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Song Info
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    children: [
+                      Text(
+                        currentSong.song.title,
+                        style: Theme.of(context).textTheme.displayMedium,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        currentSong.song.channelName,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // Seek Bar
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    children: [
+                      SliderTheme(
+                        data: SliderThemeData(
+                          trackHeight: 3,
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 6,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 16,
+                          ),
+                        ),
+                        child: Slider(
+                          value: playback.position.inMilliseconds
+                              .toDouble()
+                              .clamp(
+                                0.0,
+                                playback.duration.inMilliseconds
+                                    .toDouble()
+                                    .clamp(1.0, double.infinity),
+                              ),
+                          max: playback.duration.inMilliseconds
+                              .toDouble()
+                              .clamp(1.0, double.infinity),
+                          onChanged: (value) {
+                            playback.seek(Duration(milliseconds: value.toInt()));
+                          },
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              _formatDuration(playback.position),
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            Text(
+                              _formatDuration(playback.duration),
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // Playback Controls with Like and Download buttons
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Like button (left)
+                    FutureBuilder<bool>(
+                      future: library.isSongLiked(currentSong.song.videoId),
+                      builder: (context, snapshot) {
+                        final isLiked = snapshot.data ?? false;
+                        return IconButton(
+                          icon: Icon(
+                            isLiked ? Icons.favorite : Icons.favorite_border,
+                            color: isLiked ? Colors.red : null,
+                          ),
+                          iconSize: 32,
+                          onPressed: () async {
+                            await library.toggleLike(currentSong.song);
+                            setState(() {});
+                          },
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Skip to Previous
+                    IconButton(
+                      icon: const Icon(Icons.skip_previous),
+                      iconSize: 40,
+                      onPressed: playback.skipToPrevious,
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Play/Pause - center button
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: playback.isLoading
+                          ? const Padding(
+                              padding: EdgeInsets.all(12.0),
+                              child: SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 3,
+                                ),
+                              ),
+                            )
+                          : IconButton(
+                              icon: Icon(
+                                playback.isPlaying
+                                    ? Icons.pause
+                                    : Icons.play_arrow,
+                              ),
+                              iconSize: 48,
+                              onPressed: playback.togglePlayPause,
+                            ),
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Skip to Next
+                    IconButton(
+                      icon: const Icon(Icons.skip_next),
+                      iconSize: 40,
+                      onPressed: playback.skipToNext,
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Download button (right) with cancel functionality
+                    FutureBuilder<bool>(
+                      future: library.isDownloaded(currentSong.song.videoId),
+                      builder: (context, snapshot) {
+                        final isDownloaded = snapshot.data ?? false;
+                        final isDownloading =
+                            library.isDownloading(currentSong.song.videoId);
+
+                        if (isDownloading) {
+                          return StreamBuilder<double>(
+                            stream: library
+                                .getDownloadProgress(currentSong.song.videoId),
+                            builder: (context, progressSnapshot) {
+                              final progress = progressSnapshot.data ?? 0.0;
+                              return InkWell(
+                                onTap: () async {
+                                  // Cancel download
+                                  await library
+                                      .cancelDownload(currentSong.song.videoId);
+                                  setState(() {});
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Download cancelled'),
+                                        duration: Duration(seconds: 1),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: 32,
+                                        height: 32,
+                                        child: CircularProgressIndicator(
+                                          value: progress,
+                                          strokeWidth: 2.5,
+                                        ),
+                                      ),
+                                      const Icon(Icons.close, size: 16),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        }
+
+                        return IconButton(
+                          icon: Icon(
+                            isDownloaded ? Icons.download_done : Icons.download,
+                            color: isDownloaded ? Colors.green : null,
+                          ),
+                          iconSize: 32,
+                          onPressed: isDownloaded
+                              ? () async {
+                                  // Show delete dialog
+                                  final shouldDelete = await showDialog<bool>(
+                                    context: context,
+                                    builder: (context) => AlertDialog(
+                                      title: const Text('Delete Download'),
+                                      content: Text(
+                                        'Remove "${currentSong.song.title}" from downloads?',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(context, false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(context, true),
+                                          child: const Text('Delete'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+
+                                  if (shouldDelete == true) {
+                                    await library
+                                        .deleteDownload(currentSong.song.videoId);
+                                    setState(() {});
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Deleted ${currentSong.song.title}',
+                                          ),
+                                          duration: const Duration(seconds: 2),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                }
+                              : () async {
+                                  await library.downloadSong(currentSong.song);
+                                  setState(() {});
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Downloading ${currentSong.song.title}',
+                                        ),
+                                        duration: const Duration(seconds: 2),
+                                      ),
+                                    );
+                                  }
+                                },
+                        );
+                      },
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQueueList(
+    PersonalPlaybackService playback,
+    ScrollController scrollController,
+  ) {
+    final queue = playback.queue;
+    final currentIndex = playback.currentIndex;
+
+    if (queue.isEmpty) {
+      return const Center(child: Text('Queue is empty'));
+    }
+
+    return ListView.builder(
+      controller: scrollController,
+      itemCount: queue.length,
+      itemBuilder: (context, index) {
+        final item = queue[index];
+        final isCurrent = index == currentIndex;
+
+        return Dismissible(
+          key: ValueKey('${item.song.videoId}_$index'),
+          direction: DismissDirection.endToStart,
+          background: Container(
+            color: Colors.red,
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 16),
+            child: const Icon(Icons.delete, color: Colors.white),
+          ),
+          confirmDismiss: (direction) async {
+            if (isCurrent) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Cannot remove currently playing song'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+              return false;
+            }
+            return true;
+          },
+          onDismissed: (direction) {
+            playback.removeFromQueue(index);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Removed from queue'),
+                duration: Duration(seconds: 1),
+              ),
+            );
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              color: isCurrent
+                  ? Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: 0.1)
+                  : null,
+              border: isCurrent
+                  ? Border(
+                      left: BorderSide(
+                        color: Theme.of(context).colorScheme.primary,
+                        width: 4,
+                      ),
+                    )
+                  : null,
+            ),
+            child: ListTile(
+              leading: Icon(
+                isCurrent ? Icons.play_arrow : Icons.music_note,
+                color: isCurrent
+                    ? Theme.of(context).colorScheme.primary
+                    : null,
+              ),
+              title: Text(
+                item.song.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                item.song.channelName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () {
+                if (!isCurrent) {
+                  playback.playFromQueue(index);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Playing: ${item.song.title}'),
+                        duration: const Duration(seconds: 1),
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.music_off,
+            size: 80,
+            color: Theme.of(context).textTheme.bodyMedium?.color,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'No song playing',
+            style: Theme.of(context).textTheme.displayMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Search for music to get started',
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
       ),

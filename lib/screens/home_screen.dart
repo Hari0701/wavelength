@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../providers/room_provider.dart';
 import '../providers/library_provider.dart';
 import '../widgets/player_widget.dart';
-import '../widgets/queue_widget.dart';
 import 'search_screen.dart';
 import 'library_screen.dart';
 import 'welcome_screen.dart';
@@ -16,8 +15,10 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
-  final DraggableScrollableController _sheetController = DraggableScrollableController();
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
+  final DraggableScrollableController _sheetController =
+      DraggableScrollableController();
 
   Future<void> _leaveRoom() async {
     final confirmed = await showDialog<bool>(
@@ -85,8 +86,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     Text(
                       'Room Code: ${room.code}',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     const Icon(Icons.copy, size: 16),
@@ -177,128 +178,121 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 ),
                 child: Column(
                   children: [
-                    // Drag handle area - more prominent
-                    GestureDetector(
-                      onTap: () {
-                        // Toggle between minimized and expanded
-                        if (_sheetController.size < 0.3) {
-                          _sheetController.animateTo(
-                            0.5,
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOut,
-                          );
-                        } else {
-                          _sheetController.animateTo(
-                            0.12,
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOut,
-                          );
-                        }
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Theme.of(context).scaffoldBackgroundColor.withOpacity(0.95),
-                              Theme.of(context).scaffoldBackgroundColor,
-                            ],
+                    // Drag handle area - increased size for easier swiping
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Column(
+                        children: [
+                          // Larger drag indicator bar
+                          Container(
+                            width: 60,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.primary.withOpacity(0.5),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          children: [
-                            // Prominent drag indicator bar
-                            Container(
-                              width: 50,
-                              height: 5,
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primary.withOpacity(0.5),
-                                borderRadius: BorderRadius.circular(3),
-                              ),
+                          const SizedBox(height: 6),
+                          // Small hint text
+                          Text(
+                            'Swipe up for queue',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.color
+                                      ?.withOpacity(0.6),
+                                  fontSize: 11,
+                                ),
+                          ),
+                          const SizedBox(height: 8),
+                          // Buttons row
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
                             ),
-                            const SizedBox(height: 4),
-                            // Small hint text
-                            Text(
-                              'Swipe up for queue',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.6),
-                                fontSize: 11,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            // Buttons row
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              child: Row(
-                                children: [
-                                  // Library Button
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      onPressed: () async {
-                                        // Initialize library with user ID
-                                        final roomProvider = context.read<RoomProvider>();
-                                        final userId = roomProvider.currentUser?.id;
-                                        if (userId != null) {
-                                          final library = context.read<LibraryProvider>();
-                                          library.initialize(userId);
-                                        }
+                            child: Row(
+                              children: [
+                                // Library Button
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: () async {
+                                      // Initialize library with user ID
+                                      final roomProvider = context
+                                          .read<RoomProvider>();
+                                      final userId =
+                                          roomProvider.currentUser?.id;
+                                      if (userId != null) {
+                                        final library = context
+                                            .read<LibraryProvider>();
+                                        library.initialize(userId);
+                                      }
 
-                                        if (mounted) {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) => const LibraryScreen(),
-                                            ),
-                                          );
-                                        }
-                                      },
-                                      icon: const Icon(Icons.library_music, size: 20),
-                                      label: const Text('Library'),
-                                      style: ElevatedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 12,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-
-                                  // Search Button
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      onPressed: () {
+                                      if (mounted) {
                                         Navigator.push(
                                           context,
                                           MaterialPageRoute(
-                                            builder: (_) => const SearchScreen(),
+                                            builder: (_) =>
+                                                const LibraryScreen(),
                                           ),
                                         );
-                                      },
-                                      icon: const Icon(Icons.search, size: 20),
-                                      label: const Text('Search'),
-                                      style: ElevatedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 12,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(12),
+                                      }
+                                    },
+                                    icon: const Icon(
+                                      Icons.library_music,
+                                      size: 20,
+                                    ),
+                                    label: const Text('Library'),
+                                    style: ElevatedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 12,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          12,
                                         ),
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 12),
+
+                                // Search Button
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              const SearchScreen(),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.search, size: 20),
+                                    label: const Text('Search'),
+                                    style: ElevatedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 12,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          12,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
 
@@ -313,9 +307,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           final currentIndex = room?.currentSongIndex;
 
                           if (queue.isEmpty) {
-                            return const Center(
-                              child: Text('Queue is empty'),
-                            );
+                            return const Center(child: Text('Queue is empty'));
                           }
 
                           return ListView.builder(
@@ -331,7 +323,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                   color: Colors.red,
                                   alignment: Alignment.centerRight,
                                   padding: const EdgeInsets.only(right: 16),
-                                  child: const Icon(Icons.delete, color: Colors.white),
+                                  child: const Icon(
+                                    Icons.delete,
+                                    color: Colors.white,
+                                  ),
                                 ),
                                 direction: DismissDirection.endToStart,
                                 onDismissed: (_) {
@@ -346,12 +341,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 child: Container(
                                   decoration: BoxDecoration(
                                     color: isCurrentSong
-                                        ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
+                                        ? Theme.of(context).colorScheme.primary
+                                              .withValues(alpha: 0.1)
                                         : null,
                                     border: isCurrentSong
                                         ? Border(
                                             left: BorderSide(
-                                              color: Theme.of(context).colorScheme.primary,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.primary,
                                               width: 4,
                                             ),
                                           )
@@ -359,9 +357,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                   ),
                                   child: ListTile(
                                     leading: Icon(
-                                      isCurrentSong ? Icons.play_arrow : Icons.music_note,
+                                      isCurrentSong
+                                          ? Icons.play_arrow
+                                          : Icons.music_note,
                                       color: isCurrentSong
-                                          ? Theme.of(context).colorScheme.primary
+                                          ? Theme.of(
+                                              context,
+                                            ).colorScheme.primary
                                           : null,
                                     ),
                                     title: Text(
@@ -377,20 +379,32 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                     onTap: () async {
                                       if (!isCurrentSong) {
                                         try {
-                                          await roomProvider.playQueueItem(index);
+                                          await roomProvider.playQueueItem(
+                                            index,
+                                          );
                                           if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
                                               SnackBar(
-                                                content: Text('Playing: ${item.song.title}'),
-                                                duration: const Duration(seconds: 1),
+                                                content: Text(
+                                                  'Playing: ${item.song.title}',
+                                                ),
+                                                duration: const Duration(
+                                                  seconds: 1,
+                                                ),
                                               ),
                                             );
                                           }
                                         } catch (e) {
                                           if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
                                               const SnackBar(
-                                                content: Text('Failed to play song'),
+                                                content: Text(
+                                                  'Failed to play song',
+                                                ),
                                                 duration: Duration(seconds: 1),
                                               ),
                                             );
