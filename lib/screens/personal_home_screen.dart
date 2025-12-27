@@ -217,54 +217,7 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
                       ),
                     ],
                   ),
-                  child: Column(
-                    children: [
-                      // Drag handle area
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Column(
-                          children: [
-                            // Larger drag indicator bar
-                            Container(
-                              width: 60,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .primary
-                                    .withOpacity(0.5),
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            // Hint text
-                            Text(
-                              'Swipe up for queue',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.color
-                                        ?.withOpacity(0.6),
-                                    fontSize: 11,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const Divider(height: 1),
-
-                      // Queue content
-                      Expanded(
-                        child: _buildQueueList(playback, scrollController),
-                      ),
-                    ],
-                  ),
+                  child: _buildQueueList(playback, scrollController),
                 );
               },
             ),
@@ -592,19 +545,64 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
     final queue = playback.queue;
     final currentIndex = playback.currentIndex;
 
-    if (queue.isEmpty) {
-      return const Center(child: Text('Queue is empty'));
-    }
-
     return ListView.builder(
       controller: scrollController,
-      itemCount: queue.length,
+      itemCount: queue.length + 1, // +1 for header
       itemBuilder: (context, index) {
-        final item = queue[index];
-        final isCurrent = index == currentIndex;
+        // First item is the header
+        if (index == 0) {
+          return Column(
+            children: [
+              // Drag handle area
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  children: [
+                    // Larger drag indicator bar
+                    Container(
+                      width: 60,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary.withOpacity(0.5),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    // Hint text
+                    Text(
+                      'Swipe up for queue',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.color
+                                ?.withOpacity(0.6),
+                            fontSize: 11,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              if (queue.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(32.0),
+                  child: Center(child: Text('Queue is empty')),
+                ),
+            ],
+          );
+        }
+
+        // Queue items (index - 1 because of header)
+        final queueIndex = index - 1;
+        if (queueIndex >= queue.length) return const SizedBox.shrink();
+
+        final item = queue[queueIndex];
+        final isCurrent = queueIndex == currentIndex;
 
         return Dismissible(
-          key: ValueKey('${item.song.videoId}_$index'),
+          key: ValueKey('${item.song.videoId}_$queueIndex'),
           direction: DismissDirection.endToStart,
           background: Container(
             color: Colors.red,
@@ -625,7 +623,7 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
             return true;
           },
           onDismissed: (direction) {
-            playback.removeFromQueue(index);
+            playback.removeFromQueue(queueIndex);
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text('Removed from queue'),
@@ -669,7 +667,7 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
               ),
               onTap: () {
                 if (!isCurrent) {
-                  playback.playFromQueue(index);
+                  playback.playFromQueue(queueIndex);
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(

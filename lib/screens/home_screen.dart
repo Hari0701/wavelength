@@ -176,251 +176,157 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ],
                 ),
-                child: Column(
-                  children: [
-                    // Drag handle area - increased size for easier swiping
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Column(
-                        children: [
-                          // Larger drag indicator bar
-                          Container(
-                            width: 60,
-                            height: 6,
+                child: Consumer<RoomProvider>(
+                  builder: (context, roomProvider, _) {
+                    final room = roomProvider.currentRoom;
+                    final queue = room?.queue ?? [];
+                    final currentIndex = room?.currentSongIndex;
+
+                    return ListView.builder(
+                      controller: scrollController,
+                      itemCount: queue.length + 1, // +1 for header
+                      itemBuilder: (context, index) {
+                        // First item is the header with drag handle and buttons
+                        if (index == 0) {
+                          return Column(
+                            children: [
+                              // Drag handle area
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: Column(
+                                  children: [
+                                    // Larger drag indicator bar
+                                    Container(
+                                      width: 60,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary
+                                            .withOpacity(0.5),
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    // Small hint text
+                                    Text(
+                                      'Swipe up for queue',
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall?.copyWith(
+                                                color: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.color
+                                                    ?.withOpacity(0.6),
+                                                fontSize: 11,
+                                              ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Divider(height: 1),
+                              if (queue.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.all(32.0),
+                                  child: Center(child: Text('Queue is empty')),
+                                ),
+                            ],
+                          );
+                        }
+
+                        // Queue items (index - 1 because of header)
+                        final queueIndex = index - 1;
+                        if (queueIndex >= queue.length) return const SizedBox.shrink();
+
+                        final item = queue[queueIndex];
+                        final isCurrentSong = queueIndex == currentIndex;
+
+                        return Dismissible(
+                          key: ValueKey(item.id),
+                          background: Container(
+                            color: Colors.red,
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 16),
+                            child: const Icon(
+                              Icons.delete,
+                              color: Colors.white,
+                            ),
+                          ),
+                          direction: DismissDirection.endToStart,
+                          onDismissed: (_) {
+                            roomProvider.removeFromQueue(item.id);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Removed from queue'),
+                                duration: Duration(seconds: 1),
+                              ),
+                            );
+                          },
+                          child: Container(
                             decoration: BoxDecoration(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primary.withOpacity(0.5),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          // Small hint text
-                          Text(
-                            'Swipe up for queue',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.color
-                                      ?.withOpacity(0.6),
-                                  fontSize: 11,
-                                ),
-                          ),
-                          const SizedBox(height: 8),
-                          // Buttons row
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                            ),
-                            child: Row(
-                              children: [
-                                // Library Button
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    onPressed: () async {
-                                      // Initialize library with user ID
-                                      final roomProvider = context
-                                          .read<RoomProvider>();
-                                      final userId =
-                                          roomProvider.currentUser?.id;
-                                      if (userId != null) {
-                                        final library = context
-                                            .read<LibraryProvider>();
-                                        library.initialize(userId);
-                                      }
-
-                                      if (mounted) {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) =>
-                                                const LibraryScreen(),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    icon: const Icon(
-                                      Icons.library_music,
-                                      size: 20,
-                                    ),
-                                    label: const Text('Library'),
-                                    style: ElevatedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 12,
+                              color: isCurrentSong
+                                  ? Theme.of(context)
+                                      .colorScheme
+                                      .primary
+                                      .withValues(alpha: 0.1)
+                                  : null,
+                              border: isCurrentSong
+                                  ? Border(
+                                      left: BorderSide(
+                                        color: Theme.of(context).colorScheme.primary,
+                                        width: 4,
                                       ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          12,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-
-                                // Search Button
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              const SearchScreen(),
+                                    )
+                                  : null,
+                            ),
+                            child: ListTile(
+                              leading: Icon(
+                                isCurrentSong ? Icons.play_arrow : Icons.music_note,
+                                color: isCurrentSong
+                                    ? Theme.of(context).colorScheme.primary
+                                    : null,
+                              ),
+                              title: Text(
+                                item.song.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                '${item.song.channelName} • ${item.addedBy.name}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onTap: () async {
+                                if (!isCurrentSong) {
+                                  try {
+                                    await roomProvider.playQueueItem(queueIndex);
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Playing: ${item.song.title}'),
+                                          duration: const Duration(seconds: 1),
                                         ),
                                       );
-                                    },
-                                    icon: const Icon(Icons.search, size: 20),
-                                    label: const Text('Search'),
-                                    style: ElevatedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 12,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          12,
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Failed to play song'),
+                                          duration: Duration(seconds: 1),
                                         ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                                      );
+                                    }
+                                  }
+                                }
+                              },
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-
-                    const Divider(height: 1),
-
-                    // Queue content
-                    Expanded(
-                      child: Consumer<RoomProvider>(
-                        builder: (context, roomProvider, _) {
-                          final room = roomProvider.currentRoom;
-                          final queue = room?.queue ?? [];
-                          final currentIndex = room?.currentSongIndex;
-
-                          if (queue.isEmpty) {
-                            return const Center(child: Text('Queue is empty'));
-                          }
-
-                          return ListView.builder(
-                            controller: scrollController,
-                            itemCount: queue.length,
-                            itemBuilder: (context, index) {
-                              final item = queue[index];
-                              final isCurrentSong = index == currentIndex;
-
-                              return Dismissible(
-                                key: ValueKey(item.id),
-                                background: Container(
-                                  color: Colors.red,
-                                  alignment: Alignment.centerRight,
-                                  padding: const EdgeInsets.only(right: 16),
-                                  child: const Icon(
-                                    Icons.delete,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                direction: DismissDirection.endToStart,
-                                onDismissed: (_) {
-                                  roomProvider.removeFromQueue(item.id);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Removed from queue'),
-                                      duration: Duration(seconds: 1),
-                                    ),
-                                  );
-                                },
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: isCurrentSong
-                                        ? Theme.of(context).colorScheme.primary
-                                              .withValues(alpha: 0.1)
-                                        : null,
-                                    border: isCurrentSong
-                                        ? Border(
-                                            left: BorderSide(
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.primary,
-                                              width: 4,
-                                            ),
-                                          )
-                                        : null,
-                                  ),
-                                  child: ListTile(
-                                    leading: Icon(
-                                      isCurrentSong
-                                          ? Icons.play_arrow
-                                          : Icons.music_note,
-                                      color: isCurrentSong
-                                          ? Theme.of(
-                                              context,
-                                            ).colorScheme.primary
-                                          : null,
-                                    ),
-                                    title: Text(
-                                      item.song.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: Text(
-                                      '${item.song.channelName} • ${item.addedBy.name}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    onTap: () async {
-                                      if (!isCurrentSong) {
-                                        try {
-                                          await roomProvider.playQueueItem(
-                                            index,
-                                          );
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  'Playing: ${item.song.title}',
-                                                ),
-                                                duration: const Duration(
-                                                  seconds: 1,
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        } catch (e) {
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  'Failed to play song',
-                                                ),
-                                                duration: Duration(seconds: 1),
-                                              ),
-                                            );
-                                          }
-                                        }
-                                      }
-                                    },
-                                  ),
-                                ),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                        );
+                      },
+                    );
+                  },
                 ),
               );
             },
