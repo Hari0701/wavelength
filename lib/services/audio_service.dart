@@ -58,14 +58,14 @@ class AudioPlayerService {
     try {
       _audioHandler = await AudioService.init(
         builder: () => CustomAudioHandler(_audioPlayer, this),
-        config: AudioServiceConfig(
+        config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.wavelength.app.channel.audio',
           androidNotificationChannelName: 'Music Playback',
           androidNotificationChannelDescription: 'Controls for Wavelength music playback',
-          androidNotificationOngoing: true,  // Keep notification persistent
-          androidStopForegroundOnPause: false,  // Don't remove when paused
+          androidNotificationOngoing: false,  // Allow notification to be dismissed when paused
+          androidStopForegroundOnPause: true,  // Remove foreground status when paused (but notification stays)
           androidNotificationClickStartsActivity: true,
-          androidNotificationIcon: 'mipmap/ic_launcher',
+          androidNotificationIcon: 'drawable/ic_notification',  // Simple monochrome icon
         ),
       );
       _initialized = true;

@@ -50,17 +50,14 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
       // Load location-based songs (trending in user's location)
       // This shows popular songs in the user's region/language
-      // Over time, this will be personalized based on listening history
+      // ALWAYS load these to ensure home is never empty
       List<Song> locationBasedSongs = [];
-      if (recommendations.isEmpty && recentlyPlayed.isEmpty) {
-        // New user - show location-based trending
-        try {
-          locationBasedSongs = await _youtubeService.getTrendingMusic(
-            language: _userLocation.toLowerCase(),
-          );
-        } catch (e) {
-          print('Error loading location-based songs: $e');
-        }
+      try {
+        locationBasedSongs = await _youtubeService.getTrendingMusic(
+          language: _userLocation.toLowerCase(),
+        );
+      } catch (e) {
+        print('Error loading location-based songs: $e');
       }
 
       setState(() {
@@ -89,22 +86,6 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // User info
-                      Row(
-                        children: [
-                          Text(
-                            widget.user.emoji,
-                            style: const TextStyle(fontSize: 32),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            widget.user.name,
-                            style: Theme.of(context).textTheme.displayMedium,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
                       // Search bar
                       InkWell(
                         onTap: () {
