@@ -100,6 +100,7 @@ class _PlayerWidgetState extends State<PlayerWidget>
         final addedBy = roomProvider.currentRoom?.currentSong?.addedBy;
         final isBlockingLoad = playbackProvider.isBlockingLoad;
         final isBackgroundLoad = playbackProvider.isBackgroundLoad;
+        final isSyncing = playbackProvider.isSyncing;
 
         if (currentSong == null) {
           return _buildEmptyState(context);
@@ -186,8 +187,8 @@ class _PlayerWidgetState extends State<PlayerWidget>
                                 ),
                               ),
 
-                            // Subtle indicator for background loading
-                            if (isBackgroundLoad && !isBlockingLoad)
+                            // Subtle indicator for background loading or syncing
+                            if ((isBackgroundLoad || isSyncing) && !isBlockingLoad)
                               Positioned(
                                 top: 6,
                                 right: 12,

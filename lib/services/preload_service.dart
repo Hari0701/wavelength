@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
+import 'remote_config_service.dart';
 
 class PreloadService {
   static final PreloadService _instance = PreloadService._internal();
@@ -11,17 +12,18 @@ class PreloadService {
   final Set<String> _warmedUpVideos = {};
   final Set<String> _warmingUpVideos = {};
 
-  static const String PROXY_SERVER =
-      'https://wavelength-proxy-production.up.railway.app';
-  static const String PROXY_SERVER_IP = 'http://66.33.22.214:8080';
+  final RemoteConfigService _remoteConfig = RemoteConfigService();
 
   Future<String> _getWorkingServerUrl() async {
+    final proxyUrl = _remoteConfig.proxyUrl;
+    final proxyIp = _remoteConfig.proxyIp;
+
     try {
       final response = await http
-          .get(Uri.parse('$PROXY_SERVER/health'))
+          .get(Uri.parse('$proxyUrl/health'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        return PROXY_SERVER;
+        return proxyUrl;
       }
     } catch (e) {
       print('Hostname failed: $e');
@@ -29,16 +31,16 @@ class PreloadService {
 
     try {
       final response = await http
-          .get(Uri.parse('$PROXY_SERVER_IP/health'))
+          .get(Uri.parse('$proxyIp/health'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        return PROXY_SERVER_IP;
+        return proxyIp;
       }
     } catch (e) {
       print('IP also failed: $e');
     }
 
-    return PROXY_SERVER;
+    return proxyUrl;
   }
 
   // Check if a video has been warmed up recently

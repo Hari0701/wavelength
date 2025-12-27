@@ -21,11 +21,13 @@ class PlaybackProvider with ChangeNotifier {
   // Two types of loading
   bool _isBlockingLoad = false; // Full UI blocker
   bool _isBackgroundLoad = false; // Just disable skip buttons
+  bool _isSyncing = false; // Syncing state from other user
 
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
   StreamSubscription<bool>? _blockingLoadSubscription;
   StreamSubscription<bool>? _backgroundLoadSubscription;
+  StreamSubscription<bool>? _syncingSubscription;
 
   bool get isPlaying => _isPlaying;
   Duration get position => _position;
@@ -33,6 +35,7 @@ class PlaybackProvider with ChangeNotifier {
   Song? get currentSong => _currentSong;
   bool get isBlockingLoad => _isBlockingLoad;
   bool get isBackgroundLoad => _isBackgroundLoad;
+  bool get isSyncing => _isSyncing;
 
   // For UI: show blocking loader OR disable buttons during background load
   bool get isLoading => _isBlockingLoad || _isBackgroundLoad;
@@ -67,21 +70,41 @@ class PlaybackProvider with ChangeNotifier {
       _isBackgroundLoad = loading;
       notifyListeners();
     });
+
+    // Listen to syncing state
+    _syncingSubscription = _syncService.syncingStream.listen((syncing) {
+      _isSyncing = syncing;
+      notifyListeners();
+    });
   }
 
   Future<void> play() async {
     try {
+      // Optimistically update state immediately for instant UI feedback
+      _isPlaying = true;
+      notifyListeners();
+
       await _syncService.play();
     } catch (e) {
       print('Error playing: $e');
+      // Revert on error
+      _isPlaying = false;
+      notifyListeners();
     }
   }
 
   Future<void> pause() async {
     try {
+      // Optimistically update state immediately for instant UI feedback
+      _isPlaying = false;
+      notifyListeners();
+
       await _syncService.pause();
     } catch (e) {
       print('Error pausing: $e');
+      // Revert on error
+      _isPlaying = true;
+      notifyListeners();
     }
   }
 
@@ -123,6 +146,7 @@ class PlaybackProvider with ChangeNotifier {
     _playerStateSubscription?.cancel();
     _blockingLoadSubscription?.cancel();
     _backgroundLoadSubscription?.cancel();
+    _syncingSubscription?.cancel();
     super.dispose();
   }
 }

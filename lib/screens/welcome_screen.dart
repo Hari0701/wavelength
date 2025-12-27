@@ -19,9 +19,30 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _isLoading = false;
 
   final List<String> _emojis = [
-    '🎵', '🎸', '🎹', '🎤', '🎧', '🎼', '🎺', '🎷',
-    '🥁', '🎻', '🪕', '🎶', '💿', '📻', '🔊', '🎭',
-    '❤️', '💙', '💚', '💛', '💜', '🧡', '💖', '✨',
+    '🎵',
+    '🎸',
+    '🎹',
+    '🎤',
+    '🎧',
+    '🎼',
+    '🎺',
+    '🎷',
+    '🥁',
+    '🎻',
+    '🪕',
+    '🎶',
+    '💿',
+    '📻',
+    '🔊',
+    '🎭',
+    '❤️',
+    '💙',
+    '💚',
+    '💛',
+    '💜',
+    '🧡',
+    '💖',
+    '✨',
   ];
 
   @override
@@ -99,9 +120,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -136,12 +157,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
               const SizedBox(height: 48),
 
-              // Name input
               TextField(
                 controller: _nameController,
                 decoration: const InputDecoration(
                   labelText: 'Your Name',
                   prefixIcon: Icon(Icons.person),
+                  floatingLabelStyle: TextStyle(color: Colors.white),
                 ),
                 textCapitalization: TextCapitalization.words,
               ),
@@ -170,7 +191,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         margin: const EdgeInsets.only(right: 8),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.2)
+                              ? Theme.of(
+                                  context,
+                                ).colorScheme.primary.withValues(alpha: 0.2)
                               : Theme.of(context).cardTheme.color,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
@@ -181,7 +204,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           ),
                         ),
                         child: Center(
-                          child: Text(emoji, style: const TextStyle(fontSize: 32)),
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 32),
+                          ),
                         ),
                       ),
                     );

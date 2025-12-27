@@ -3,6 +3,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
+import 'remote_config_service.dart';
 
 class AudioPlayerService {
   static final AudioPlayerService _instance = AudioPlayerService._internal();
@@ -10,6 +11,7 @@ class AudioPlayerService {
   AudioPlayerService._internal();
 
   final AudioPlayer _audioPlayer = AudioPlayer();
+  final AudioPlayer _nextAudioPlayer = AudioPlayer(); // Buffer for next song
   AudioHandler? _audioHandler;
   bool _initialized = false;
   Timer? _keepAliveTimer;
@@ -17,6 +19,7 @@ class AudioPlayerService {
   AudioPlayer get player => _audioPlayer;
   Song? _currentSong;
   Song? get currentSong => _currentSong;
+  Song? _bufferedNextSong; // Track what's buffered
 
   // Two types of loading:
   // 1. UI-blocking loading (first song, show full screen loader)
@@ -35,9 +38,7 @@ class AudioPlayerService {
       StreamController<bool>.broadcast();
   Stream<bool> get backgroundLoadStream => _backgroundLoadController.stream;
 
-  static const String PROXY_SERVER =
-      'https://wavelength-proxy-production.up.railway.app';
-  static const String PROXY_SERVER_IP = 'http://66.33.22.214:8080';
+  final RemoteConfigService _remoteConfig = RemoteConfigService();
 
   Future<void> initialize() async {
     if (_initialized) {
@@ -64,12 +65,15 @@ class AudioPlayerService {
   }
 
   Future<String> _getWorkingServerUrl() async {
+    final proxyUrl = _remoteConfig.proxyUrl;
+    final proxyIp = _remoteConfig.proxyIp;
+
     try {
       final response = await http
-          .get(Uri.parse('$PROXY_SERVER/health'))
+          .get(Uri.parse('$proxyUrl/health'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        return PROXY_SERVER;
+        return proxyUrl;
       }
     } catch (e) {
       print('Hostname failed: $e');
@@ -77,16 +81,16 @@ class AudioPlayerService {
 
     try {
       final response = await http
-          .get(Uri.parse('$PROXY_SERVER_IP/health'))
+          .get(Uri.parse('$proxyIp/health'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        return PROXY_SERVER_IP;
+        return proxyIp;
       }
     } catch (e) {
       print('IP also failed: $e');
     }
 
-    return PROXY_SERVER;
+    return proxyUrl;
   }
 
   Future<bool> wakeUpServer() async {
@@ -117,6 +121,25 @@ class AudioPlayerService {
 
   Future<void> playSong(Song song, {bool showBlockingLoader = false}) async {
     try {
+      // Check if this song is already buffered
+      if (_bufferedNextSong?.videoId == song.videoId) {
+        print('⚡ Playing from buffer: ${song.title}');
+
+        // Stop current song
+        await _audioPlayer.stop();
+
+        // Play buffered song instantly
+        final bufferedSource = _nextAudioPlayer.audioSource;
+        if (bufferedSource != null) {
+          await _audioPlayer.setAudioSource(bufferedSource);
+          _currentSong = _bufferedNextSong;
+          _bufferedNextSong = null;
+          await _audioPlayer.play();
+          print('✅ Instant playback from buffer');
+          return;
+        }
+      }
+
       // Set appropriate loading state
       if (showBlockingLoader) {
         _isBlockingLoad = true;
@@ -128,9 +151,8 @@ class AudioPlayerService {
         print('🔄 Loading silently: ${song.title}');
       }
 
-      // Stop current song immediately and reset position
+      // Stop current song immediately
       await _audioPlayer.stop();
-      await _audioPlayer.seek(Duration.zero);
 
       // Clear any existing loading state listeners
       _loadingStateSubscription?.cancel();
@@ -278,11 +300,61 @@ class AudioPlayerService {
     stopKeepAlive();
   }
 
+  Future<void> bufferNextSong(Song song) async {
+    if (_bufferedNextSong?.videoId == song.videoId) {
+      print('✅ Song already buffered: ${song.title}');
+      return;
+    }
+
+    try {
+      print('🔄 Buffering next song: ${song.title}');
+      final serverUrl = await _getWorkingServerUrl();
+      final streamUrl = '$serverUrl/api/stream/${song.videoId}';
+
+      final audioSource = AudioSource.uri(
+        Uri.parse(streamUrl),
+        headers: {'Connection': 'keep-alive', 'Accept': '*/*'},
+      );
+
+      await _nextAudioPlayer.setAudioSource(audioSource);
+      _bufferedNextSong = song;
+      print('✅ Buffered next song: ${song.title}');
+    } catch (e) {
+      print('❌ Error buffering next song: $e');
+      _bufferedNextSong = null;
+    }
+  }
+
+  Future<void> playBufferedSong() async {
+    if (_bufferedNextSong == null) {
+      print('⚠️ No buffered song available');
+      return;
+    }
+
+    print('⚡ Playing buffered song instantly: ${_bufferedNextSong!.title}');
+
+    // Swap players: buffered becomes current
+    final tempPlayer = _audioPlayer;
+    // Note: We can't actually swap AudioPlayer instances in just_audio
+    // So we'll use a different approach - copy the audio source
+
+    // Instead, just use the buffered source
+    final bufferedSource = _nextAudioPlayer.audioSource;
+    if (bufferedSource != null) {
+      await _audioPlayer.setAudioSource(bufferedSource);
+      _currentSong = _bufferedNextSong;
+      _bufferedNextSong = null;
+      await _audioPlayer.play();
+      print('✅ Playing buffered song');
+    }
+  }
+
   void dispose() {
     stopKeepAlive();
     _loadingStateSubscription?.cancel();
     _loadingTimeoutTimer?.cancel();
     _audioPlayer.dispose();
+    _nextAudioPlayer.dispose();
     _blockingLoadController.close();
     _backgroundLoadController.close();
   }

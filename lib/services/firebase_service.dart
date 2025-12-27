@@ -313,6 +313,7 @@ class FirebaseService {
           code: code,
           currentSongIndex: nextIndex,
           positionMs: 0,
+          isPlaying: true,
         );
       } else {
         // End of queue
@@ -332,7 +333,7 @@ class FirebaseService {
 
     if (room.currentSongIndex == null || room.currentSongIndex! <= 0) {
       // Already at first song or no song playing, restart current song
-      await updatePlaybackState(code: code, positionMs: 0);
+      await updatePlaybackState(code: code, positionMs: 0, isPlaying: true);
     } else {
       // Go to previous song
       final previousIndex = room.currentSongIndex! - 1;
@@ -340,6 +341,7 @@ class FirebaseService {
         code: code,
         currentSongIndex: previousIndex,
         positionMs: 0,
+        isPlaying: true,
       );
     }
   }

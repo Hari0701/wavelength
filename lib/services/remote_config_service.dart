@@ -23,7 +23,11 @@ class RemoteConfigService {
       );
 
       // Set default values
-      await _remoteConfig.setDefaults({'youtubeApiKey': ''});
+      await _remoteConfig.setDefaults({
+        'youtubeApiKey': '',
+        'proxyUrl': 'https://wavelength-proxy-production.up.railway.app',
+        'proxyIp': 'http://66.33.22.214:8080',
+      });
 
       // Fetch and activate
       await _remoteConfig.fetchAndActivate();
@@ -42,6 +46,20 @@ class RemoteConfigService {
       return '';
     }
     return _remoteConfig.getString('youtubeApiKey');
+  }
+
+  String get proxyUrl {
+    if (!_initialized) {
+      return 'https://wavelength-proxy-production.up.railway.app';
+    }
+    return _remoteConfig.getString('proxyUrl');
+  }
+
+  String get proxyIp {
+    if (!_initialized) {
+      return 'http://66.33.22.214:8080';
+    }
+    return _remoteConfig.getString('proxyIp');
   }
 
   // Method to force fetch new values

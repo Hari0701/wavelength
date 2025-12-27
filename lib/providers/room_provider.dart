@@ -138,7 +138,7 @@ class RoomProvider with ChangeNotifier {
   }
 
   Future<void> playQueueItem(int index) async {
-    await _firebaseService.jumpToSong(_currentRoom!.code, index);
+    await _syncService.jumpToSong(index);
   }
 
   @override
