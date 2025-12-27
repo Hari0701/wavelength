@@ -154,7 +154,7 @@ class _PersonalPlayerWidgetState extends State<PersonalPlayerWidget> {
                         IconButton(
                           icon: const Icon(Icons.skip_previous),
                           iconSize: 40,
-                          onPressed: playback.skipToPrevious,
+                          onPressed: playback.skipToPrevious,  // Always enabled
                         ),
                         const SizedBox(width: 24),
                         Container(
@@ -162,21 +162,33 @@ class _PersonalPlayerWidgetState extends State<PersonalPlayerWidget> {
                             color: Theme.of(context).colorScheme.primary,
                             shape: BoxShape.circle,
                           ),
-                          child: IconButton(
-                            icon: Icon(
-                              playback.isPlaying
-                                  ? Icons.pause
-                                  : Icons.play_arrow,
-                            ),
-                            iconSize: 48,
-                            onPressed: playback.togglePlayPause,
-                          ),
+                          child: playback.isLoading
+                              ? const Padding(
+                                  padding: EdgeInsets.all(12.0),
+                                  child: SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 3,
+                                    ),
+                                  ),
+                                )
+                              : IconButton(
+                                  icon: Icon(
+                                    playback.isPlaying
+                                        ? Icons.pause
+                                        : Icons.play_arrow,
+                                  ),
+                                  iconSize: 48,
+                                  onPressed: playback.togglePlayPause,
+                                ),
                         ),
                         const SizedBox(width: 24),
                         IconButton(
                           icon: const Icon(Icons.skip_next),
                           iconSize: 40,
-                          onPressed: playback.skipToNext,
+                          onPressed: playback.skipToNext,  // Always enabled
                         ),
                       ],
                     ),

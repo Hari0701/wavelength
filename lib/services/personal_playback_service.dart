@@ -15,6 +15,7 @@ class PersonalPlaybackService with ChangeNotifier {
   final List<QueueItem> _queue = [];
   int _currentIndex = 0;
   bool _isPlaying = false;
+  bool _isLoading = false;  // Track loading state
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   User? _currentUser;
@@ -30,6 +31,7 @@ class PersonalPlaybackService with ChangeNotifier {
       ? _queue[_currentIndex]
       : null;
   bool get isPlaying => _isPlaying;
+  bool get isLoading => _isLoading;  // Expose loading state
   Duration get position => _position;
   Duration get duration => _duration;
   User? get currentUser => _currentUser;
@@ -51,6 +53,10 @@ class PersonalPlaybackService with ChangeNotifier {
     // Listen to playback state
     _playerStateSubscription = _audioService.playerStateStream.listen((state) {
       _isPlaying = state.playing;
+      // If playing, loading is definitely done
+      if (state.playing) {
+        _isLoading = false;
+      }
       notifyListeners();
     });
 
@@ -146,16 +152,24 @@ class PersonalPlaybackService with ChangeNotifier {
     _currentIndex = index;
     final song = _queue[index].song;
 
-    await _audioService.playSong(song);
-    _isPlaying = true;
-
-    // Track in history
-    if (_currentUser != null) {
-      await _historyService.addToHistory(_currentUser!.id, song);
-      await _historyService.incrementPlayCount(_currentUser!.id, song.videoId);
-    }
-
+    // Show loading indicator
+    _isLoading = true;
     notifyListeners();
+
+    try {
+      await _audioService.playSong(song);
+      _isPlaying = true;
+
+      // Track in history
+      if (_currentUser != null) {
+        await _historyService.addToHistory(_currentUser!.id, song);
+        await _historyService.incrementPlayCount(_currentUser!.id, song.videoId);
+      }
+    } finally {
+      // Hide loading indicator
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   Future<void> play() async {

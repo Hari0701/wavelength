@@ -74,6 +74,27 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
     }
   }
 
+  void _navigateToSearch() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChangeNotifierProvider.value(
+          value: _playbackService,
+          child: const SearchScreen(isPersonalMode: true),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToLibrary() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const LibraryScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screens = [
@@ -102,31 +123,6 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.library_music),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const LibraryScreen(),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ChangeNotifierProvider.value(
-                    value: _playbackService,
-                    child: const SearchScreen(isPersonalMode: true),
-                  ),
-                ),
-              );
-            },
-          ),
-          IconButton(
             icon: const Icon(Icons.exit_to_app),
             onPressed: _showExitDialog,
           ),
@@ -138,7 +134,18 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
-        onTap: _onTabChanged,
+        onTap: (index) {
+          if (index == 3) {
+            // Search
+            _navigateToSearch();
+          } else if (index == 4) {
+            // Library
+            _navigateToLibrary();
+          } else {
+            _onTabChanged(index);
+          }
+        },
+        type: BottomNavigationBarType.fixed,
         items: const [
           BottomNavigationBarItem(
             icon: Icon(Icons.home),
@@ -151,6 +158,14 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
           BottomNavigationBarItem(
             icon: Icon(Icons.queue_music),
             label: 'Queue',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.search),
+            label: 'Search',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.library_music),
+            label: 'Library',
           ),
         ],
       ),
