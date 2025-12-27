@@ -6,11 +6,13 @@ import '../models/downloaded_song.dart';
 import '../services/liked_songs_service.dart';
 import '../services/playlist_service.dart';
 import '../services/download_service.dart';
+import '../services/history_service.dart';
 
 class LibraryProvider with ChangeNotifier {
   final LikedSongsService _likedSongsService = LikedSongsService();
   final PlaylistService _playlistService = PlaylistService();
   final DownloadService _downloadService = DownloadService();
+  final HistoryService _historyService = HistoryService();
 
   String? _userId;
 
@@ -26,9 +28,15 @@ class LibraryProvider with ChangeNotifier {
   List<DownloadedSong> _downloads = [];
   Timer? _downloadsRefreshTimer;
 
+  // Frequently Played / History
+  List<Song> _frequentlyPlayed = [];
+  List<Song> _recentHistory = [];
+
   List<Song> get likedSongs => _likedSongs;
   List<Playlist> get playlists => _playlists;
   List<DownloadedSong> get downloads => _downloads;
+  List<Song> get frequentlyPlayed => _frequentlyPlayed;
+  List<Song> get recentHistory => _recentHistory;
 
   void initialize(String userId) {
     // CRITICAL: Prevent duplicate initialization (memory leaks)
@@ -63,6 +71,9 @@ class LibraryProvider with ChangeNotifier {
     _downloadsRefreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       _refreshDownloads();
     });
+
+    // Load history data
+    loadHistory();
   }
 
   void _cleanup() {
@@ -77,6 +88,38 @@ class LibraryProvider with ChangeNotifier {
   Future<void> _refreshDownloads() async {
     _downloads = await _downloadService.getAllDownloads();
     notifyListeners();
+  }
+
+  // History Methods
+  Future<void> loadHistory() async {
+    if (_userId == null) return;
+
+    try {
+      // Load frequently played (most played songs)
+      _frequentlyPlayed = await _historyService.getRecommendations(_userId!, limit: 12);
+
+      // Load recent history
+      _recentHistory = await _historyService.getRecentHistory(_userId!, limit: 12);
+
+      notifyListeners();
+    } catch (e) {
+      print('Error loading history: $e');
+    }
+  }
+
+  // Track song play in history
+  Future<void> trackSongPlay(Song song) async {
+    if (_userId == null) return;
+
+    try {
+      await _historyService.addToHistory(_userId!, song);
+      await _historyService.incrementPlayCount(_userId!, song.videoId);
+
+      // Refresh history after tracking
+      await loadHistory();
+    } catch (e) {
+      print('Error tracking song play: $e');
+    }
   }
 
   // Liked Songs Methods

@@ -66,8 +66,14 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         _locationBasedSongs = locationBasedSongs.take(15).toList();
         _isLoading = false;
       });
+
+      // Debug logging
+      print('📊 Home Feed Loaded:');
+      print('  - Recommendations: ${recommendations.length}');
+      print('  - Recently Played: ${recentlyPlayed.length}');
+      print('  - Location-based: ${locationBasedSongs.length}');
     } catch (e) {
-      print('Error loading feed: $e');
+      print('❌ Error loading feed: $e');
       setState(() => _isLoading = false);
     }
   }
@@ -220,9 +226,22 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Search for songs to get personalized recommendations',
+                          'Pull down to refresh or search for songs',
                           style: Theme.of(context).textTheme.bodyMedium,
                           textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const SearchScreen(),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.search),
+                          label: const Text('Search Music'),
                         ),
                       ],
                     ),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/room_provider.dart';
 import '../providers/library_provider.dart';
+import '../services/download_service.dart';
 import '../widgets/player_widget.dart';
 import 'search_screen.dart';
 import 'library_screen.dart';
@@ -65,7 +66,8 @@ class _HomeScreenState extends State<HomeScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             GestureDetector(
-              onLongPress: () {
+              onTap: () {
+                // Changed from onLongPress
                 Clipboard.setData(ClipboardData(text: room.code));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -97,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             const SizedBox(height: 8),
             Text(
-              'Long press to copy',
+              'Tap to copy', // Updated text
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
@@ -156,11 +158,11 @@ class _HomeScreenState extends State<HomeScreen>
           // Bottom Sheet Queue (YouTube Music style)
           DraggableScrollableSheet(
             controller: _sheetController,
-            initialChildSize: 0.12,
-            minChildSize: 0.12,
+            initialChildSize: 0.08,
+            minChildSize: 0.08,
             maxChildSize: 0.9,
             snap: true,
-            snapSizes: const [0.12, 0.5, 0.9],
+            snapSizes: const [0.08, 0.5, 0.9],
             builder: (context, scrollController) {
               return Container(
                 decoration: BoxDecoration(
@@ -193,7 +195,9 @@ class _HomeScreenState extends State<HomeScreen>
                               // Drag handle area
                               Container(
                                 width: double.infinity,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
                                 child: Column(
                                   children: [
                                     // Larger drag indicator bar
@@ -201,10 +205,9 @@ class _HomeScreenState extends State<HomeScreen>
                                       width: 60,
                                       height: 6,
                                       decoration: BoxDecoration(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary
-                                            .withOpacity(0.5),
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.primary.withOpacity(0.5),
                                         borderRadius: BorderRadius.circular(3),
                                       ),
                                     ),
@@ -212,15 +215,77 @@ class _HomeScreenState extends State<HomeScreen>
                                     // Small hint text
                                     Text(
                                       'Swipe up for queue',
-                                      style:
-                                          Theme.of(context).textTheme.bodySmall?.copyWith(
-                                                color: Theme.of(context)
-                                                    .textTheme
-                                                    .bodySmall
-                                                    ?.color
-                                                    ?.withOpacity(0.6),
-                                                fontSize: 11,
-                                              ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.color
+                                                ?.withOpacity(0.6),
+                                            fontSize: 11,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              // Buttons row - positioned below the drag handle
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceEvenly,
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const LibraryScreen(),
+                                            ),
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.library_music,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Library'),
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const SearchScreen(),
+                                            ),
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.search,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Search'),
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -237,7 +302,8 @@ class _HomeScreenState extends State<HomeScreen>
 
                         // Queue items (index - 1 because of header)
                         final queueIndex = index - 1;
-                        if (queueIndex >= queue.length) return const SizedBox.shrink();
+                        if (queueIndex >= queue.length)
+                          return const SizedBox.shrink();
 
                         final item = queue[queueIndex];
                         final isCurrentSong = queueIndex == currentIndex;
@@ -266,15 +332,16 @@ class _HomeScreenState extends State<HomeScreen>
                           child: Container(
                             decoration: BoxDecoration(
                               color: isCurrentSong
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .primary
-                                      .withValues(alpha: 0.1)
+                                  ? Theme.of(
+                                      context,
+                                    ).colorScheme.primary.withValues(alpha: 0.1)
                                   : null,
                               border: isCurrentSong
                                   ? Border(
                                       left: BorderSide(
-                                        color: Theme.of(context).colorScheme.primary,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.primary,
                                         width: 4,
                                       ),
                                     )
@@ -282,7 +349,9 @@ class _HomeScreenState extends State<HomeScreen>
                             ),
                             child: ListTile(
                               leading: Icon(
-                                isCurrentSong ? Icons.play_arrow : Icons.music_note,
+                                isCurrentSong
+                                    ? Icons.play_arrow
+                                    : Icons.music_note,
                                 color: isCurrentSong
                                     ? Theme.of(context).colorScheme.primary
                                     : null,
@@ -297,21 +366,95 @@ class _HomeScreenState extends State<HomeScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
+                              trailing: PopupMenuButton<String>(
+                                icon: const Icon(Icons.more_vert),
+                                onSelected: (value) async {
+                                  if (value == 'download') {
+                                    try {
+                                      final downloadService = DownloadService();
+                                      await downloadService.downloadSong(
+                                        item.song,
+                                      );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Downloading: ${item.song.title}',
+                                            ),
+                                            duration: const Duration(
+                                              seconds: 2,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Download failed: $e',
+                                            ),
+                                            duration: const Duration(
+                                              seconds: 2,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  } else if (value == 'add_to_playlist') {
+                                    _showPlaylistSelector(context, item.song);
+                                  }
+                                },
+                                itemBuilder: (context) => [
+                                  const PopupMenuItem(
+                                    value: 'download',
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.download),
+                                        SizedBox(width: 12),
+                                        Text('Download'),
+                                      ],
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'add_to_playlist',
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.playlist_add),
+                                        SizedBox(width: 12),
+                                        Text('Add to Playlist'),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                               onTap: () async {
                                 if (!isCurrentSong) {
                                   try {
-                                    await roomProvider.playQueueItem(queueIndex);
+                                    await roomProvider.playQueueItem(
+                                      queueIndex,
+                                    );
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
                                         SnackBar(
-                                          content: Text('Playing: ${item.song.title}'),
+                                          content: Text(
+                                            'Playing: ${item.song.title}',
+                                          ),
                                           duration: const Duration(seconds: 1),
                                         ),
                                       );
                                     }
                                   } catch (e) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
                                         const SnackBar(
                                           content: Text('Failed to play song'),
                                           duration: Duration(seconds: 1),
@@ -332,6 +475,72 @@ class _HomeScreenState extends State<HomeScreen>
             },
           ),
         ],
+      ),
+    );
+  }
+
+  void _showPlaylistSelector(BuildContext context, song) async {
+    final libraryProvider = Provider.of<LibraryProvider>(
+      context,
+      listen: false,
+    );
+    final playlists = libraryProvider.playlists;
+
+    if (playlists.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No playlists available. Create one first!'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Add to Playlist',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            ...playlists.map(
+              (playlist) => ListTile(
+                leading: const Icon(Icons.playlist_play),
+                title: Text(playlist.name),
+                subtitle: Text('${playlist.songs.length} songs'),
+                onTap: () async {
+                  Navigator.pop(context);
+                  try {
+                    await libraryProvider.addSongToPlaylist(playlist.id, song);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Added to ${playlist.name}'),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Failed to add to playlist: $e'),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    }
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

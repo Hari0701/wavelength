@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../models/user.dart';
 import '../services/audio_service.dart';
 import '../services/personal_playback_service.dart';
+import '../services/download_service.dart';
 import '../providers/library_provider.dart';
 import 'home_feed_screen.dart';
 import 'search_screen.dart';
@@ -197,11 +198,11 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
             // Bottom Sheet Queue (YouTube Music style)
             DraggableScrollableSheet(
               controller: _sheetController,
-              initialChildSize: 0.12,
-              minChildSize: 0.12,
+              initialChildSize: 0.08,
+              minChildSize: 0.08,
               maxChildSize: 0.9,
               snap: true,
-              snapSizes: const [0.12, 0.5, 0.9],
+              snapSizes: const [0.08, 0.5, 0.9],
               builder: (context, scrollController) {
                 return Container(
                   decoration: BoxDecoration(
@@ -665,6 +666,58 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
+              trailing: PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                onSelected: (value) async {
+                  if (value == 'download') {
+                    try {
+                      final downloadService = DownloadService();
+                      await downloadService.downloadSong(item.song);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Downloading: ${item.song.title}'),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Download failed: $e'),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    }
+                  } else if (value == 'add_to_playlist') {
+                    _showPlaylistSelector(context, item.song);
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'download',
+                    child: Row(
+                      children: [
+                        Icon(Icons.download),
+                        SizedBox(width: 12),
+                        Text('Download'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'add_to_playlist',
+                    child: Row(
+                      children: [
+                        Icon(Icons.playlist_add),
+                        SizedBox(width: 12),
+                        Text('Add to Playlist'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
               onTap: () {
                 if (!isCurrent) {
                   playback.playFromQueue(queueIndex);
@@ -706,6 +759,67 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
+      ),
+    );
+  }
+
+  void _showPlaylistSelector(BuildContext context, song) async {
+    final libraryProvider = Provider.of<LibraryProvider>(context, listen: false);
+    final playlists = libraryProvider.playlists;
+
+    if (playlists.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No playlists available. Create one first!'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Add to Playlist',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            ...playlists.map((playlist) => ListTile(
+              leading: const Icon(Icons.playlist_play),
+              title: Text(playlist.name),
+              subtitle: Text('${playlist.songs.length} songs'),
+              onTap: () async {
+                Navigator.pop(context);
+                try {
+                  await libraryProvider.addSongToPlaylist(playlist.id, song);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Added to ${playlist.name}'),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Failed to add to playlist: $e'),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                }
+              },
+            )),
+          ],
+        ),
       ),
     );
   }
