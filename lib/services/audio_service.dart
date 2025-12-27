@@ -18,11 +18,25 @@ class AudioPlayerService {
   Song? _currentSong;
   Song? get currentSong => _currentSong;
 
-  // Your Render backend URL
+  // Two types of loading:
+  // 1. UI-blocking loading (first song, show full screen loader)
+  bool _isBlockingLoad = false;
+  bool get isBlockingLoad => _isBlockingLoad;
+
+  // 2. Background loading (subsequent songs, just disable skip buttons)
+  bool _isBackgroundLoad = false;
+  bool get isBackgroundLoad => _isBackgroundLoad;
+
+  final StreamController<bool> _blockingLoadController =
+      StreamController<bool>.broadcast();
+  Stream<bool> get blockingLoadStream => _blockingLoadController.stream;
+
+  final StreamController<bool> _backgroundLoadController =
+      StreamController<bool>.broadcast();
+  Stream<bool> get backgroundLoadStream => _backgroundLoadController.stream;
+
   static const String PROXY_SERVER =
       'https://wavelength-proxy-production.up.railway.app';
-
-  // Fallback IP - Railway server (using HTTP because SSL cert is for domain)
   static const String PROXY_SERVER_IP = 'http://66.33.22.214:8080';
 
   Future<void> initialize() async {
@@ -49,11 +63,8 @@ class AudioPlayerService {
     }
   }
 
-  // Try both hostname and IP address
   Future<String> _getWorkingServerUrl() async {
-    // First try the hostname
     try {
-      print('Testing DNS resolution for hostname...');
       final response = await http
           .get(Uri.parse('$PROXY_SERVER/health'))
           .timeout(const Duration(seconds: 5));
@@ -64,68 +75,23 @@ class AudioPlayerService {
       print('Hostname failed: $e');
     }
 
-    // If hostname fails, try IP
     try {
-      print('Trying IP address fallback...');
       final response = await http
           .get(Uri.parse('$PROXY_SERVER_IP/health'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        print('IP address works');
         return PROXY_SERVER_IP;
       }
     } catch (e) {
       print('IP also failed: $e');
     }
 
-    // Default to hostname
     return PROXY_SERVER;
   }
 
-  // Get the direct stream URL from backend (with yt-dlp processing)
-  Future<String> _getStreamUrl(String videoId) async {
-    final serverUrl = await _getWorkingServerUrl();
-    final url = '$serverUrl/api/stream/$videoId';
-
-    // Make a HEAD or GET request with a very long timeout to let yt-dlp finish
-    for (int attempt = 1; attempt <= 3; attempt++) {
-      try {
-        // Use a GET request to trigger yt-dlp processing on the server
-        // Follow redirects to get the final YouTube CDN URL
-        final request = http.Request('GET', Uri.parse(url));
-        request.followRedirects = false; // We'll handle redirects manually
-
-        final streamedResponse = await request.send().timeout(
-          Duration(minutes: 2 * attempt),
-        ); // 2, 4, 6 minutes
-
-        if (streamedResponse.statusCode == 302 ||
-            streamedResponse.statusCode == 301) {
-          // Server is redirecting to the actual YouTube CDN URL
-          final redirectUrl = streamedResponse.headers['location'];
-          if (redirectUrl != null) {
-            return redirectUrl;
-          }
-        }
-        return url;
-      } catch (e) {
-        if (attempt == 3) {
-          throw Exception(
-            'Failed to fetch stream URL after 3 attempts. Server may be overloaded.',
-          );
-        }
-        await Future.delayed(const Duration(seconds: 3));
-      }
-    }
-
-    return url; // Fallback
-  }
-
-  // Wake up the server with retry logic
   Future<bool> wakeUpServer() async {
     final serverUrl = await _getWorkingServerUrl();
 
-    // Try up to 3 times with increasing timeouts
     for (int attempt = 1; attempt <= 3; attempt++) {
       try {
         final response = await http
@@ -138,34 +104,52 @@ class AudioPlayerService {
         if (response.statusCode == 200) {
           return true;
         }
-
-        print('Server returned status: ${response.statusCode}');
       } catch (e) {
-        if (attempt == 3) {
-          return false;
-        }
-        // Wait 2 seconds before retry
+        if (attempt == 3) return false;
         await Future.delayed(const Duration(seconds: 2));
       }
     }
     return false;
   }
 
-  Future<void> playSong(Song song) async {
-    try {
-      _currentSong = song;
-      print('Checking server status...');
-      final serverReady = await wakeUpServer();
+  StreamSubscription<PlayerState>? _loadingStateSubscription;
+  Timer? _loadingTimeoutTimer;
 
-      if (!serverReady) {
-        throw Exception(
-          'Unable to connect to server. Please check your internet connection and try again.',
-        );
+  Future<void> playSong(Song song, {bool showBlockingLoader = false}) async {
+    try {
+      // Set appropriate loading state
+      if (showBlockingLoader) {
+        _isBlockingLoad = true;
+        _blockingLoadController.add(true);
+        print('🔄 Loading with UI blocker: ${song.title}');
+      } else {
+        _isBackgroundLoad = true;
+        _backgroundLoadController.add(true);
+        print('🔄 Loading silently: ${song.title}');
       }
 
+      // Stop current song immediately and reset position
       await _audioPlayer.stop();
+      await _audioPlayer.seek(Duration.zero);
 
-      // Create media item
+      // Clear any existing loading state listeners
+      _loadingStateSubscription?.cancel();
+      _loadingTimeoutTimer?.cancel();
+
+      _currentSong = song;
+
+      // Only check server for first song (blocking load)
+      if (showBlockingLoader) {
+        print('Checking server status...');
+        final serverReady = await wakeUpServer();
+
+        if (!serverReady) {
+          throw Exception(
+            'Unable to connect to server. Please check your internet connection and try again.',
+          );
+        }
+      }
+
       if (_audioHandler != null) {
         final mediaItem = MediaItem(
           id: song.videoId,
@@ -177,33 +161,54 @@ class AudioPlayerService {
         await (_audioHandler as CustomAudioHandler).updateMediaItem(mediaItem);
       }
 
-      final streamUrl = await _getStreamUrl(song.videoId);
-      if (streamUrl.length > 50) {
-        print('Got stream URL: ${streamUrl.substring(0, 50)}...');
-      } else {
-        print('Got stream URL: $streamUrl');
-      }
-      // Now set the pre-fetched stream URL
+      final serverUrl = await _getWorkingServerUrl();
+      final streamUrl = '$serverUrl/api/stream/${song.videoId}';
+
+      print('🎵 Streaming: $streamUrl');
+
       final audioSource = AudioSource.uri(
         Uri.parse(streamUrl),
         headers: {'Connection': 'keep-alive', 'Accept': '*/*'},
       );
 
       await _audioPlayer.setAudioSource(audioSource);
+      print('✅ Audio source set');
 
-      print('Audio source set successfully');
+      // Cancel previous loading listener if exists
+      _loadingStateSubscription?.cancel();
+      _loadingTimeoutTimer?.cancel();
+
+      // Safety timeout - clear loading after 15 seconds no matter what
+      _loadingTimeoutTimer = Timer(const Duration(seconds: 15), () {
+        print('⚠️ Loading timeout - clearing loading state');
+        _clearLoadingStates();
+      });
+
+      // Listen for when the song actually starts playing
+      _loadingStateSubscription = _audioPlayer.playerStateStream.listen((
+        state,
+      ) {
+        // Clear loading when song is actually playing and ready
+        if (state.playing && state.processingState == ProcessingState.ready) {
+          print('✅ Song is now playing and ready!');
+          _clearLoadingStates();
+        }
+      });
 
       await _audioPlayer.play();
-      print('Playback started! 🎉');
+      print('▶️ Play command sent');
 
-      // Start keep-alive timer
       startKeepAlive();
     } on TimeoutException catch (e) {
+      // Clear loading on error
+      _clearLoadingStates();
       throw Exception(
         'Loading timed out. The server might be busy. Please try again.',
       );
     } catch (e) {
-      // Helpful error messages
+      print('❌ Error loading song: $e');
+      _clearLoadingStates();
+
       if (e.toString().contains('Failed host lookup')) {
         throw Exception('Cannot reach server. Check your internet connection.');
       } else if (e.toString().contains('Connection refused')) {
@@ -218,18 +223,30 @@ class AudioPlayerService {
     }
   }
 
-  // Keep server awake while playing
-  void startKeepAlive() {
-    stopKeepAlive(); // Stop any existing timer
+  void _clearLoadingStates() {
+    if (_isBlockingLoad) {
+      _isBlockingLoad = false;
+      _blockingLoadController.add(false);
+    }
+    if (_isBackgroundLoad) {
+      _isBackgroundLoad = false;
+      _backgroundLoadController.add(false);
+    }
+    _loadingStateSubscription?.cancel();
+    _loadingStateSubscription = null;
+    _loadingTimeoutTimer?.cancel();
+    _loadingTimeoutTimer = null;
+  }
 
-    // Ping every 10 minutes to keep server awake
+  void startKeepAlive() {
+    stopKeepAlive();
+
     _keepAliveTimer = Timer.periodic(const Duration(minutes: 10), (_) async {
       final serverUrl = await _getWorkingServerUrl();
       http.get(Uri.parse('$serverUrl/health')).catchError((e) {
         print('Keep-alive ping failed: $e');
       });
     });
-    print('Keep-alive started');
   }
 
   void stopKeepAlive() {
@@ -241,7 +258,7 @@ class AudioPlayerService {
 
   Future<void> pause() async {
     await _audioPlayer.pause();
-    stopKeepAlive(); // Stop pinging when paused
+    stopKeepAlive();
   }
 
   Future<void> seek(Duration position) async =>
@@ -263,11 +280,14 @@ class AudioPlayerService {
 
   void dispose() {
     stopKeepAlive();
+    _loadingStateSubscription?.cancel();
+    _loadingTimeoutTimer?.cancel();
     _audioPlayer.dispose();
+    _blockingLoadController.close();
+    _backgroundLoadController.close();
   }
 }
 
-// Custom audio handler for background playback
 class CustomAudioHandler extends BaseAudioHandler {
   final AudioPlayer _player;
 
@@ -298,7 +318,6 @@ class CustomAudioHandler extends BaseAudioHandler {
     }
   }
 
-  // Fixed: Return Future<void> instead of void
   @override
   Future<void> updateMediaItem(MediaItem item) async {
     mediaItem.add(item);

@@ -74,12 +74,14 @@ class RoomProvider with ChangeNotifier {
   void _listenToRoom() {
     if (_currentRoom == null) return;
 
-    _roomSubscription = _firebaseService.listenToRoom(_currentRoom!.code).listen((room) {
-      if (room != null) {
-        _currentRoom = room;
-        notifyListeners();
-      }
-    });
+    _roomSubscription = _firebaseService
+        .listenToRoom(_currentRoom!.code)
+        .listen((room) {
+          if (room != null) {
+            _currentRoom = room;
+            notifyListeners();
+          }
+        });
   }
 
   // Add song to queue
@@ -87,7 +89,11 @@ class RoomProvider with ChangeNotifier {
     if (_currentRoom == null) return;
 
     try {
-      await _firebaseService.addToQueue(_currentRoom!.code, item, addNext: addNext);
+      await _firebaseService.addToQueue(
+        _currentRoom!.code,
+        item,
+        addNext: addNext,
+      );
     } catch (e) {
       print('Error adding to queue: $e');
       rethrow;
@@ -110,7 +116,11 @@ class RoomProvider with ChangeNotifier {
     if (_currentRoom == null) return;
 
     try {
-      await _firebaseService.reorderQueue(_currentRoom!.code, oldIndex, newIndex);
+      await _firebaseService.reorderQueue(
+        _currentRoom!.code,
+        oldIndex,
+        newIndex,
+      );
     } catch (e) {
       print('Error reordering queue: $e');
     }
@@ -125,6 +135,10 @@ class RoomProvider with ChangeNotifier {
     } catch (e) {
       print('Error clearing queue: $e');
     }
+  }
+
+  Future<void> playQueueItem(int index) async {
+    await _firebaseService.jumpToSong(_currentRoom!.code, index);
   }
 
   @override

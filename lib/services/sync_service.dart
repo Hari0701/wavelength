@@ -16,12 +16,12 @@ class SyncService {
   String? _currentRoomCode;
   bool _isSyncing = false;
   bool _isLocalUpdate = false;
+  bool _isFirstSong = true; // Track if this is the first song
 
-  // Start syncing for a room
   void startSync(String roomCode, String userId) {
     _currentRoomCode = roomCode;
+    _isFirstSong = true; // Reset on new room
 
-    // Listen to room updates
     _roomSubscription = _firebaseService.listenToRoom(roomCode).listen((room) {
       if (room != null && !_isLocalUpdate) {
         _handleRoomUpdate(room);
@@ -29,19 +29,16 @@ class SyncService {
       _isLocalUpdate = false;
     });
 
-    // Listen to local playback completion
     _audioService.playbackCompletedStream.listen((_) {
       _handleSongCompleted();
     });
 
-    // Periodically sync position (every 5 seconds)
     _positionUpdateTimer = Timer.periodic(
       const Duration(seconds: 5),
       (_) => _syncPosition(),
     );
   }
 
-  // Handle room updates from Firebase
   Future<void> _handleRoomUpdate(Room room) async {
     if (_isSyncing) return;
     _isSyncing = true;
@@ -49,10 +46,23 @@ class SyncService {
     try {
       final currentSong = room.currentSong;
 
-      // Check if we need to load a new song
+      // Check if song has changed
       if (currentSong != null &&
           _audioService.currentSong?.videoId != currentSong.song.videoId) {
-        await _audioService.playSong(currentSong.song);
+        print('🔄 Song changed: ${currentSong.song.title}');
+
+        // IMPORTANT: Stop current song immediately before loading new one
+        await _audioService.stop();
+
+        // Only show blocking loader for FIRST song
+        // All subsequent songs load silently in background
+        final showBlockingLoader = _isFirstSong;
+        _isFirstSong = false;
+
+        await _audioService.playSong(
+          currentSong.song,
+          showBlockingLoader: showBlockingLoader,
+        );
       }
 
       // Sync play/pause state
@@ -76,7 +86,6 @@ class SyncService {
     }
   }
 
-  // Update playback state (called by local user actions)
   Future<void> updatePlayback({bool? isPlaying, int? positionMs}) async {
     if (_currentRoomCode == null) return;
 
@@ -88,13 +97,11 @@ class SyncService {
     );
   }
 
-  // Play
   Future<void> play() async {
     await _audioService.play();
     await updatePlayback(isPlaying: true);
   }
 
-  // Pause
   Future<void> pause() async {
     await _audioService.pause();
     await updatePlayback(
@@ -103,13 +110,11 @@ class SyncService {
     );
   }
 
-  // Seek
   Future<void> seek(Duration position) async {
     await _audioService.seek(position);
     await updatePlayback(positionMs: position.inMilliseconds);
   }
 
-  // Skip to next
   Future<void> skipToNext() async {
     if (_currentRoomCode == null) return;
 
@@ -117,7 +122,6 @@ class SyncService {
     await _firebaseService.skipToNext(_currentRoomCode!);
   }
 
-  // Skip to previous
   Future<void> skipToPrevious() async {
     if (_currentRoomCode == null) return;
 
@@ -125,7 +129,6 @@ class SyncService {
     await _firebaseService.skipToPrevious(_currentRoomCode!);
   }
 
-  // Sync position periodically
   Future<void> _syncPosition() async {
     if (_currentRoomCode == null || !_audioService.isPlaying) return;
 
@@ -136,21 +139,19 @@ class SyncService {
     );
   }
 
-  // Handle song completion
   Future<void> _handleSongCompleted() async {
     if (_currentRoomCode == null) return;
-
-    // Automatically skip to next song
+    print('✅ Song completed, skipping to next');
     await skipToNext();
   }
 
-  // Stop syncing
   void stopSync() {
     _roomSubscription?.cancel();
     _positionSubscription?.cancel();
     _positionUpdateTimer?.cancel();
 
     _currentRoomCode = null;
+    _isFirstSong = true; // Reset for next room
   }
 
   void dispose() {

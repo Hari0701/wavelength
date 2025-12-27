@@ -18,13 +18,24 @@ class PlaybackProvider with ChangeNotifier {
   Duration _duration = Duration.zero;
   Song? _currentSong;
 
+  // Two types of loading
+  bool _isBlockingLoad = false; // Full UI blocker
+  bool _isBackgroundLoad = false; // Just disable skip buttons
+
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
+  StreamSubscription<bool>? _blockingLoadSubscription;
+  StreamSubscription<bool>? _backgroundLoadSubscription;
 
   bool get isPlaying => _isPlaying;
   Duration get position => _position;
   Duration get duration => _duration;
   Song? get currentSong => _currentSong;
+  bool get isBlockingLoad => _isBlockingLoad;
+  bool get isBackgroundLoad => _isBackgroundLoad;
+
+  // For UI: show blocking loader OR disable buttons during background load
+  bool get isLoading => _isBlockingLoad || _isBackgroundLoad;
 
   void _init() {
     // Listen to position changes
@@ -40,9 +51,24 @@ class PlaybackProvider with ChangeNotifier {
       _currentSong = _audioService.currentSong;
       notifyListeners();
     });
+
+    // Listen to blocking load state (first song)
+    _blockingLoadSubscription = _audioService.blockingLoadStream.listen((
+      loading,
+    ) {
+      _isBlockingLoad = loading;
+      notifyListeners();
+    });
+
+    // Listen to background load state (subsequent songs)
+    _backgroundLoadSubscription = _audioService.backgroundLoadStream.listen((
+      loading,
+    ) {
+      _isBackgroundLoad = loading;
+      notifyListeners();
+    });
   }
 
-  // Play
   Future<void> play() async {
     try {
       await _syncService.play();
@@ -51,7 +77,6 @@ class PlaybackProvider with ChangeNotifier {
     }
   }
 
-  // Pause
   Future<void> pause() async {
     try {
       await _syncService.pause();
@@ -60,7 +85,6 @@ class PlaybackProvider with ChangeNotifier {
     }
   }
 
-  // Toggle play/pause
   Future<void> togglePlayPause() async {
     if (_isPlaying) {
       await pause();
@@ -69,7 +93,6 @@ class PlaybackProvider with ChangeNotifier {
     }
   }
 
-  // Seek
   Future<void> seek(Duration position) async {
     try {
       await _syncService.seek(position);
@@ -78,7 +101,6 @@ class PlaybackProvider with ChangeNotifier {
     }
   }
 
-  // Skip to next
   Future<void> skipToNext() async {
     try {
       await _syncService.skipToNext();
@@ -87,7 +109,6 @@ class PlaybackProvider with ChangeNotifier {
     }
   }
 
-  // Skip to previous
   Future<void> skipToPrevious() async {
     try {
       await _syncService.skipToPrevious();
@@ -100,6 +121,8 @@ class PlaybackProvider with ChangeNotifier {
   void dispose() {
     _positionSubscription?.cancel();
     _playerStateSubscription?.cancel();
+    _blockingLoadSubscription?.cancel();
+    _backgroundLoadSubscription?.cancel();
     super.dispose();
   }
 }

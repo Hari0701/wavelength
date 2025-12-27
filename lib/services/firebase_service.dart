@@ -173,32 +173,87 @@ class FirebaseService {
 
   // Remove song from queue
   Future<void> removeFromQueue(String code, String itemId) async {
-    final snapshot = await _database.child('rooms/$code/queue').get();
+    final snapshot = await _database.child('rooms/$code').get();
 
     if (!snapshot.exists) return;
 
-    final queueData = List<Map<String, dynamic>>.from(
-      (snapshot.value as List).map((e) => Map<String, dynamic>.from(e)),
-    );
-    final queue = queueData.map((q) => QueueItem.fromJson(q)).toList();
+    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
+    final room = Room.fromJson(roomData);
 
-    final updatedQueue = queue.where((q) => q.id != itemId).toList();
+    // Find the index of the item to remove
+    final removeIndex = room.queue.indexWhere((q) => q.id == itemId);
+    if (removeIndex == -1) return; // Item not found
 
-    await _database
-        .child('rooms/$code/queue')
-        .set(updatedQueue.map((q) => q.toJson()).toList());
+    final currentIndex = room.currentSongIndex;
+
+    // Remove the item from queue
+    final updatedQueue = List<QueueItem>.from(room.queue);
+    updatedQueue.removeAt(removeIndex);
+
+    // Determine new current index
+    int? newCurrentIndex;
+
+    if (currentIndex == null) {
+      // No song was playing
+      newCurrentIndex = null;
+    } else if (removeIndex < currentIndex) {
+      // Removed a song before current - shift index down
+      newCurrentIndex = currentIndex - 1;
+    } else if (removeIndex == currentIndex) {
+      // Removed the CURRENTLY PLAYING song - skip to next
+      if (updatedQueue.isEmpty) {
+        // Queue is now empty
+        newCurrentIndex = null;
+      } else if (currentIndex >= updatedQueue.length) {
+        // Was last song, wrap to first or stop
+        newCurrentIndex = null; // Stop playback
+      } else {
+        // Play the song that's now at the current index
+        newCurrentIndex = currentIndex;
+      }
+    } else {
+      // Removed a song after current - index stays the same
+      newCurrentIndex = currentIndex;
+    }
+
+    // Update the database
+    final updates = <String, dynamic>{
+      'queue': updatedQueue.map((q) => q.toJson()).toList(),
+      'lastUpdated': DateTime.now().millisecondsSinceEpoch,
+    };
+
+    if (removeIndex == currentIndex) {
+      // If we removed current song, reset position
+      updates['positionMs'] = 0;
+
+      if (newCurrentIndex == null) {
+        // Stop playing if queue is empty
+        updates['isPlaying'] = false;
+        updates['currentSongIndex'] = null;
+      } else {
+        // Continue playing next song
+        updates['currentSongIndex'] = newCurrentIndex;
+        updates['isPlaying'] = true;
+      }
+    } else {
+      // Just update the index
+      updates['currentSongIndex'] = newCurrentIndex;
+    }
+
+    await _database.child('rooms/$code').update(updates);
   }
 
   // Reorder queue
   Future<void> reorderQueue(String code, int oldIndex, int newIndex) async {
-    final snapshot = await _database.child('rooms/$code/queue').get();
+    final snapshot = await _database.child('rooms/$code').get();
 
     if (!snapshot.exists) return;
 
-    final queueData = List<Map<String, dynamic>>.from(
-      (snapshot.value as List).map((e) => Map<String, dynamic>.from(e)),
-    );
-    final queue = queueData.map((q) => QueueItem.fromJson(q)).toList();
+    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
+    final room = Room.fromJson(roomData);
+
+    final queue = List<QueueItem>.from(room.queue);
+    final currentIndex = room.currentSongIndex;
 
     if (oldIndex < newIndex) {
       newIndex -= 1;
@@ -207,9 +262,31 @@ class FirebaseService {
     final item = queue.removeAt(oldIndex);
     queue.insert(newIndex, item);
 
-    await _database
-        .child('rooms/$code/queue')
-        .set(queue.map((q) => q.toJson()).toList());
+    // Adjust current song index if needed
+    int? adjustedCurrentIndex = currentIndex;
+    if (currentIndex != null) {
+      if (oldIndex == currentIndex) {
+        // Moving the current song
+        adjustedCurrentIndex = newIndex;
+      } else if (oldIndex < currentIndex && newIndex >= currentIndex) {
+        // Moving a song from before to after current
+        adjustedCurrentIndex = currentIndex - 1;
+      } else if (oldIndex > currentIndex && newIndex <= currentIndex) {
+        // Moving a song from after to before current
+        adjustedCurrentIndex = currentIndex + 1;
+      }
+    }
+
+    final updates = <String, dynamic>{
+      'queue': queue.map((q) => q.toJson()).toList(),
+      'lastUpdated': DateTime.now().millisecondsSinceEpoch,
+    };
+
+    if (adjustedCurrentIndex != currentIndex) {
+      updates['currentSongIndex'] = adjustedCurrentIndex;
+    }
+
+    await _database.child('rooms/$code').update(updates);
   }
 
   // Skip to next song
@@ -276,5 +353,24 @@ class FirebaseService {
       'positionMs': 0,
       'lastUpdated': DateTime.now().millisecondsSinceEpoch,
     });
+  }
+
+  // Jump to specific song in queue
+  Future<void> jumpToSong(String code, int index) async {
+    final snapshot = await _database.child('rooms/$code').get();
+
+    if (!snapshot.exists) return;
+
+    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
+    final room = Room.fromJson(roomData);
+
+    if (index < 0 || index >= room.queue.length) return;
+
+    await updatePlaybackState(
+      code: code,
+      currentSongIndex: index,
+      positionMs: 0,
+      isPlaying: true,
+    );
   }
 }

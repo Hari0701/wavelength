@@ -40,16 +40,16 @@ class _PlayerWidgetState extends State<PlayerWidget>
   }
 
   void _handleSwipe(DragEndDetails details, PlaybackProvider playbackProvider) {
-    if (_isAnimating) return;
+    // Only prevent swipe if it's a blocking load or already animating
+    if (_isAnimating || playbackProvider.isBlockingLoad) return;
 
     final velocity = details.primaryVelocity ?? 0;
 
-    if (velocity.abs() < 500) return; // Minimum swipe speed
+    if (velocity.abs() < 500) return;
 
     setState(() => _isAnimating = true);
 
     if (velocity > 0) {
-      // Swiped right - go to previous
       _slideAnimation =
           Tween<Offset>(begin: Offset.zero, end: const Offset(1.5, 0)).animate(
             CurvedAnimation(
@@ -64,7 +64,6 @@ class _PlayerWidgetState extends State<PlayerWidget>
         setState(() => _isAnimating = false);
       });
     } else {
-      // Swiped left - go to next
       _slideAnimation =
           Tween<Offset>(begin: Offset.zero, end: const Offset(-1.5, 0)).animate(
             CurvedAnimation(
@@ -99,6 +98,8 @@ class _PlayerWidgetState extends State<PlayerWidget>
       builder: (context, playbackProvider, roomProvider, _) {
         final currentSong = roomProvider.currentRoom?.currentSong?.song;
         final addedBy = roomProvider.currentRoom?.currentSong?.addedBy;
+        final isBlockingLoad = playbackProvider.isBlockingLoad;
+        final isBackgroundLoad = playbackProvider.isBackgroundLoad;
 
         if (currentSong == null) {
           return _buildEmptyState(context);
@@ -110,41 +111,108 @@ class _PlayerWidgetState extends State<PlayerWidget>
               child: SingleChildScrollView(
                 child: Column(
                   children: [
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 45),
 
-                    // Album Art with Swipe Gesture
+                    // Album Art with Loading Indicator
                     GestureDetector(
                       onHorizontalDragEnd: (details) =>
                           _handleSwipe(details, playbackProvider),
                       child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 32),
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: SlideTransition(
-                            position: _slideAnimation,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: CachedNetworkImage(
-                                imageUrl: currentSong.thumbnailUrl,
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) => Container(
-                                  color: Theme.of(context).cardTheme.color,
-                                  child: const Center(
-                                    child: CircularProgressIndicator(),
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 24,
+                        ),
+                        child: Stack(
+                          children: [
+                            // Album art
+                            SlideTransition(
+                              position: _slideAnimation,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: CachedNetworkImage(
+                                  imageUrl: currentSong.thumbnailUrl,
+                                  fit: BoxFit.cover,
+                                  placeholder: (context, url) => Container(
+                                    color: Theme.of(context).cardTheme.color,
+                                    child: const Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
                                   ),
-                                ),
-                                errorWidget: (context, url, error) => Container(
-                                  color: Theme.of(context).cardTheme.color,
-                                  child: const Icon(Icons.music_note, size: 80),
+                                  errorWidget: (context, url, error) =>
+                                      Container(
+                                        color: Theme.of(
+                                          context,
+                                        ).cardTheme.color,
+                                        child: const Icon(
+                                          Icons.music_note,
+                                          size: 80,
+                                        ),
+                                      ),
                                 ),
                               ),
                             ),
-                          ),
+
+                            // ONLY show full blocking overlay for FIRST song
+                            if (isBlockingLoad)
+                              Positioned.fill(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        CircularProgressIndicator(
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                                Theme.of(
+                                                  context,
+                                                ).colorScheme.primary,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'Loading song...',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.copyWith(color: Colors.white),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                            // Subtle indicator for background loading
+                            if (isBackgroundLoad && !isBlockingLoad)
+                              Positioned(
+                                top: 6,
+                                right: 12,
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: SizedBox(
+                                    width: 10,
+                                    height: 10,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        Theme.of(context).colorScheme.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
-
-                    const SizedBox(height: 32),
 
                     // Song Info
                     Padding(
@@ -158,7 +226,7 @@ class _PlayerWidgetState extends State<PlayerWidget>
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 4),
                           Text(
                             currentSong.channelName,
                             style: Theme.of(context).textTheme.bodyMedium,
@@ -176,7 +244,7 @@ class _PlayerWidgetState extends State<PlayerWidget>
                       ),
                     ),
 
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 16),
 
                     // Seek Bar
                     Padding(
@@ -195,15 +263,23 @@ class _PlayerWidgetState extends State<PlayerWidget>
                             ),
                             child: Slider(
                               value: playbackProvider.position.inMilliseconds
-                                  .toDouble(),
+                                  .toDouble()
+                                  .clamp(
+                                    0.0,
+                                    playbackProvider.duration.inMilliseconds
+                                        .toDouble()
+                                        .clamp(1.0, double.infinity),
+                                  ),
                               max: playbackProvider.duration.inMilliseconds
                                   .toDouble()
                                   .clamp(1.0, double.infinity),
-                              onChanged: (value) {
-                                playbackProvider.seek(
-                                  Duration(milliseconds: value.toInt()),
-                                );
-                              },
+                              onChanged: isBlockingLoad
+                                  ? null
+                                  : (value) {
+                                      playbackProvider.seek(
+                                        Duration(milliseconds: value.toInt()),
+                                      );
+                                    },
                             ),
                           ),
                           Padding(
@@ -226,21 +302,23 @@ class _PlayerWidgetState extends State<PlayerWidget>
                       ),
                     ),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
 
                     // Playback Controls
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Skip to Previous
+                        // Skip to Previous - only disable during blocking load
                         IconButton(
                           icon: const Icon(Icons.skip_previous),
                           iconSize: 40,
-                          onPressed: playbackProvider.skipToPrevious,
+                          onPressed: isBlockingLoad || isBackgroundLoad
+                              ? null
+                              : playbackProvider.skipToPrevious,
                         ),
                         const SizedBox(width: 24),
 
-                        // Play/Pause
+                        // Play/Pause - always enabled unless blocking
                         Container(
                           decoration: BoxDecoration(
                             color: Theme.of(context).colorScheme.primary,
@@ -253,16 +331,20 @@ class _PlayerWidgetState extends State<PlayerWidget>
                                   : Icons.play_arrow,
                             ),
                             iconSize: 48,
-                            onPressed: playbackProvider.togglePlayPause,
+                            onPressed: isBlockingLoad
+                                ? null
+                                : playbackProvider.togglePlayPause,
                           ),
                         ),
                         const SizedBox(width: 24),
 
-                        // Skip to Next
+                        // Skip to Next - only disable during blocking load
                         IconButton(
                           icon: const Icon(Icons.skip_next),
                           iconSize: 40,
-                          onPressed: playbackProvider.skipToNext,
+                          onPressed: isBlockingLoad || isBackgroundLoad
+                              ? null
+                              : playbackProvider.skipToNext,
                         ),
                       ],
                     ),

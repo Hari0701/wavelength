@@ -41,7 +41,8 @@ class QueueWidget extends StatelessWidget {
                   ),
                   if (queue.isNotEmpty)
                     TextButton.icon(
-                      onPressed: () => _confirmClearQueue(context, roomProvider),
+                      onPressed: () =>
+                          _confirmClearQueue(context, roomProvider),
                       icon: const Icon(Icons.clear_all),
                       label: const Text('Clear'),
                     ),
@@ -117,7 +118,10 @@ class QueueWidget extends StatelessWidget {
               : null,
         ),
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
           leading: Stack(
             children: [
               ClipRRect(
@@ -176,9 +180,9 @@ class QueueWidget extends StatelessWidget {
                   const SizedBox(width: 4),
                   Text(
                     item.addedBy.name,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontSize: 12,
-                        ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(fontSize: 12),
                   ),
                 ],
               ),
@@ -188,6 +192,31 @@ class QueueWidget extends StatelessWidget {
             index: index,
             child: const Icon(Icons.drag_handle),
           ),
+          // Add onTap to play this song
+          onTap: () async {
+            if (!isCurrentSong) {
+              try {
+                await roomProvider.playQueueItem(index);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Playing: ${item.song.title}'),
+                      duration: const Duration(seconds: 1),
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Failed to play song'),
+                      duration: Duration(seconds: 1),
+                    ),
+                  );
+                }
+              }
+            }
+          },
         ),
       ),
     );
