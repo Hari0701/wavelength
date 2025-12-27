@@ -9,6 +9,7 @@ import 'services/sync_service.dart';
 import 'services/remote_config_service.dart';
 import 'providers/room_provider.dart';
 import 'providers/playback_provider.dart';
+import 'providers/library_provider.dart';
 import 'screens/welcome_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -80,6 +81,9 @@ class _WavelengthAppState extends State<WavelengthApp> {
         ),
         ChangeNotifierProvider(
           create: (_) => PlaybackProvider(audioService, syncService),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => LibraryProvider(),
         ),
       ],
       child: MaterialApp(

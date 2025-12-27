@@ -224,6 +224,15 @@ class SyncService {
     _positionSubscription?.cancel();
     _positionUpdateTimer?.cancel();
 
+    // CRITICAL: Clear notification callbacks to prevent interference with personal mode
+    _audioService.onPlayFromNotification = null;
+    _audioService.onPauseFromNotification = null;
+    _audioService.onSkipToNextFromNotification = null;
+    _audioService.onSkipToPreviousFromNotification = null;
+
+    // Clear buffered next song to free memory
+    _audioService.clearBuffer();
+
     _currentRoomCode = null;
     _isFirstSong = true; // Reset for next room
   }

@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:uuid/uuid.dart';
 import '../models/song.dart';
 import '../models/queue_item.dart';
 import '../services/youtube_service.dart';
+import '../services/personal_playback_service.dart';
 import '../providers/room_provider.dart';
+import '../providers/library_provider.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  final bool isPersonalMode;
+
+  const SearchScreen({
+    super.key,
+    this.isPersonalMode = false,
+  });
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -78,20 +84,25 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _addToQueue(Song song, {bool addNext = false}) async {
-    final roomProvider = context.read<RoomProvider>();
-    final currentUser = roomProvider.currentUser;
-
-    if (currentUser == null) return;
-
     try {
-      final queueItem = QueueItem(
-        id: const Uuid().v4(),
-        song: song,
-        addedBy: currentUser,
-        addedAt: DateTime.now(),
-      );
+      if (widget.isPersonalMode) {
+        // Personal mode
+        final playback = context.read<PersonalPlaybackService>();
+        await playback.addToQueue(song, addNext: addNext);
+      } else {
+        // Room mode
+        final roomProvider = context.read<RoomProvider>();
+        final currentUser = roomProvider.currentUser;
 
-      await roomProvider.addToQueue(queueItem, addNext: addNext);
+        if (currentUser == null) return;
+
+        final queueItem = QueueItem(
+          song: song,
+          addedBy: currentUser,
+        );
+
+        await roomProvider.addToQueue(queueItem, addNext: addNext);
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -107,6 +118,8 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _showAddOptions(Song song) {
+    final library = context.read<LibraryProvider>();
+
     showModalBottomSheet(
       context: context,
       builder: (context) => SafeArea(
@@ -129,8 +142,77 @@ class _SearchScreenState extends State<SearchScreen> {
                 _addToQueue(song);
               },
             ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.playlist_add),
+              title: const Text('Add to Playlist'),
+              onTap: () {
+                Navigator.pop(context);
+                _showPlaylistPicker(song, library);
+              },
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showPlaylistPicker(Song song, LibraryProvider library) {
+    final playlists = library.playlists;
+
+    if (playlists.isEmpty) {
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('No Playlists'),
+          content: const Text('Create a playlist first from the Library screen.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add to Playlist'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: playlists.length,
+            itemBuilder: (context, index) {
+              final playlist = playlists[index];
+              return ListTile(
+                title: Text(playlist.name),
+                subtitle: Text('${playlist.songCount} songs'),
+                onTap: () async {
+                  await library.addSongToPlaylist(playlist.id, song);
+                  if (mounted) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Added to ${playlist.name}'),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
       ),
     );
   }

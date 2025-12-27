@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/playback_provider.dart';
 import '../providers/room_provider.dart';
+import '../providers/library_provider.dart';
 
 class PlayerWidget extends StatefulWidget {
   const PlayerWidget({super.key});
@@ -94,8 +95,8 @@ class _PlayerWidgetState extends State<PlayerWidget>
 
   @override
   Widget build(BuildContext context) {
-    return Consumer2<PlaybackProvider, RoomProvider>(
-      builder: (context, playbackProvider, roomProvider, _) {
+    return Consumer3<PlaybackProvider, RoomProvider, LibraryProvider>(
+      builder: (context, playbackProvider, roomProvider, library, _) {
         final currentSong = roomProvider.currentRoom?.currentSong?.song;
         final addedBy = roomProvider.currentRoom?.currentSong?.addedBy;
         final isBlockingLoad = playbackProvider.isBlockingLoad;
@@ -346,6 +347,127 @@ class _PlayerWidgetState extends State<PlayerWidget>
                           onPressed: isBlockingLoad || isBackgroundLoad
                               ? null
                               : playbackProvider.skipToNext,
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // Heart and Download buttons
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // Like button
+                        FutureBuilder<bool>(
+                          future: library.isSongLiked(currentSong.videoId),
+                          builder: (context, snapshot) {
+                            final isLiked = snapshot.data ?? false;
+                            return IconButton(
+                              icon: Icon(
+                                isLiked ? Icons.favorite : Icons.favorite_border,
+                                color: isLiked ? Colors.red : null,
+                              ),
+                              iconSize: 32,
+                              onPressed: () async {
+                                await library.toggleLike(currentSong);
+                                setState(() {}); // Refresh the FutureBuilder
+                              },
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 24),
+
+                        // Download button
+                        FutureBuilder<bool>(
+                          future: library.isDownloaded(currentSong.videoId),
+                          builder: (context, snapshot) {
+                            final isDownloaded = snapshot.data ?? false;
+                            final isDownloading = library.isDownloading(currentSong.videoId);
+
+                            if (isDownloading) {
+                              return SizedBox(
+                                width: 32,
+                                height: 32,
+                                child: StreamBuilder<double>(
+                                  stream: library.getDownloadProgress(currentSong.videoId),
+                                  builder: (context, progressSnapshot) {
+                                    final progress = progressSnapshot.data ?? 0.0;
+                                    return Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        CircularProgressIndicator(
+                                          value: progress,
+                                          strokeWidth: 2,
+                                        ),
+                                        Text(
+                                          '${(progress * 100).toInt()}%',
+                                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                            fontSize: 8,
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              );
+                            }
+
+                            return IconButton(
+                              icon: Icon(
+                                isDownloaded ? Icons.download_done : Icons.download,
+                                color: isDownloaded ? Colors.green : null,
+                              ),
+                              iconSize: 32,
+                              onPressed: isDownloaded
+                                  ? () async {
+                                      // Show delete dialog
+                                      final shouldDelete = await showDialog<bool>(
+                                        context: context,
+                                        builder: (context) => AlertDialog(
+                                          title: const Text('Delete Download'),
+                                          content: Text(
+                                            'Remove "${currentSong.title}" from downloads?',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(context, false),
+                                              child: const Text('Cancel'),
+                                            ),
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(context, true),
+                                              child: const Text('Delete'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+
+                                      if (shouldDelete == true) {
+                                        await library.deleteDownload(currentSong.videoId);
+                                        setState(() {}); // Refresh the FutureBuilder
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text('Deleted ${currentSong.title}'),
+                                              duration: const Duration(seconds: 2),
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    }
+                                  : () async {
+                                      await library.downloadSong(currentSong);
+                                      setState(() {}); // Refresh the FutureBuilder
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Downloading ${currentSong.title}'),
+                                            duration: const Duration(seconds: 2),
+                                          ),
+                                        );
+                                      }
+                                    },
+                            );
+                          },
                         ),
                       ],
                     ),

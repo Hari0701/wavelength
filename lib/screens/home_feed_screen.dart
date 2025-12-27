@@ -1,0 +1,298 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../providers/library_provider.dart';
+import '../services/history_service.dart';
+import '../services/personal_playback_service.dart';
+import '../models/song.dart';
+import '../models/user.dart';
+
+class HomeFeedScreen extends StatefulWidget {
+  final User user;
+
+  const HomeFeedScreen({
+    super.key,
+    required this.user,
+  });
+
+  @override
+  State<HomeFeedScreen> createState() => _HomeFeedScreenState();
+}
+
+class _HomeFeedScreenState extends State<HomeFeedScreen> {
+  final HistoryService _historyService = HistoryService();
+  List<Song> _recommendations = [];
+  List<Song> _recentlyPlayed = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFeed();
+  }
+
+  Future<void> _loadFeed() async {
+    setState(() => _isLoading = true);
+
+    try {
+      final recommendations = await _historyService.getRecommendations(
+        widget.user.id,
+        limit: 10,
+      );
+      final recentlyPlayed = await _historyService.getRecentHistory(
+        widget.user.id,
+        limit: 10,
+      );
+
+      setState(() {
+        _recommendations = recommendations;
+        _recentlyPlayed = recentlyPlayed;
+        _isLoading = false;
+      });
+    } catch (e) {
+      print('Error loading feed: $e');
+      setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: _loadFeed,
+      child: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              children: [
+                // Header
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Text(
+                        widget.user.emoji,
+                        style: const TextStyle(fontSize: 32),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Welcome back,',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          Text(
+                            widget.user.name,
+                            style: Theme.of(context).textTheme.displayMedium,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const Divider(height: 1),
+
+                // Most Played / Recommendations
+                if (_recommendations.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Your Top Picks',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 200,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _recommendations.length,
+                      itemBuilder: (context, index) {
+                        return _buildRecommendationCard(_recommendations[index]);
+                      },
+                    ),
+                  ),
+                ],
+
+                // Recently Played
+                if (_recentlyPlayed.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Recently Played',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                  ),
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _recentlyPlayed.length,
+                    itemBuilder: (context, index) {
+                      return _buildSongListTile(_recentlyPlayed[index]);
+                    },
+                  ),
+                ],
+
+                // Empty state
+                if (_recommendations.isEmpty && _recentlyPlayed.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.music_note,
+                          size: 80,
+                          color: Theme.of(context).textTheme.bodyMedium?.color,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Start exploring music',
+                          style: Theme.of(context).textTheme.displayMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Search for songs to get personalized recommendations',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildRecommendationCard(Song song) {
+    return Container(
+      width: 160,
+      margin: const EdgeInsets.only(right: 12),
+      child: InkWell(
+        onTap: () async {
+          // Add to personal queue and play
+          try {
+            final playback = context.read<PersonalPlaybackService>();
+            await playback.addToQueue(song, addNext: true);
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Playing ${song.title}'),
+                  duration: const Duration(seconds: 1),
+                ),
+              );
+            }
+          } catch (e) {
+            print('Error adding to queue: $e');
+          }
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: CachedNetworkImage(
+                imageUrl: song.thumbnailUrl,
+                width: 160,
+                height: 120,
+                fit: BoxFit.cover,
+                placeholder: (context, url) => Container(
+                  color: Theme.of(context).cardTheme.color,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              song.title,
+              style: Theme.of(context).textTheme.titleSmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              song.channelName,
+              style: Theme.of(context).textTheme.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSongListTile(Song song) {
+    return ListTile(
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: CachedNetworkImage(
+          imageUrl: song.thumbnailUrl,
+          width: 56,
+          height: 56,
+          fit: BoxFit.cover,
+          placeholder: (context, url) => Container(
+            color: Theme.of(context).cardTheme.color,
+          ),
+        ),
+      ),
+      title: Text(
+        song.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        song.channelName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Like button
+          Consumer<LibraryProvider>(
+            builder: (context, library, _) {
+              return FutureBuilder<bool>(
+                future: library.isSongLiked(song.videoId),
+                builder: (context, snapshot) {
+                  final isLiked = snapshot.data ?? false;
+                  return IconButton(
+                    icon: Icon(
+                      isLiked ? Icons.favorite : Icons.favorite_border,
+                      color: isLiked ? Colors.red : null,
+                      size: 20,
+                    ),
+                    onPressed: () async {
+                      await library.toggleLike(song);
+                      setState(() {});
+                    },
+                  );
+                },
+              );
+            },
+          ),
+        ],
+      ),
+      onTap: () async {
+        // Add to personal queue and play
+        try {
+          final playback = context.read<PersonalPlaybackService>();
+          await playback.addToQueue(song, addNext: true);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Playing ${song.title}'),
+                duration: const Duration(seconds: 1),
+              ),
+            );
+          }
+        } catch (e) {
+          print('Error adding to queue: $e');
+        }
+      },
+    );
+  }
+}

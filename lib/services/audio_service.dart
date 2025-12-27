@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import '../models/song.dart';
 import 'remote_config_service.dart';
+import 'download_service.dart';
 
 class AudioPlayerService {
   static final AudioPlayerService _instance = AudioPlayerService._internal();
@@ -46,6 +47,7 @@ class AudioPlayerService {
   Stream<bool> get backgroundLoadStream => _backgroundLoadController.stream;
 
   final RemoteConfigService _remoteConfig = RemoteConfigService();
+  final DownloadService _downloadService = DownloadService();
 
   Future<void> initialize() async {
     if (_initialized) {
@@ -198,15 +200,23 @@ class AudioPlayerService {
         await (_audioHandler as CustomAudioHandler).updateMediaItem(mediaItem);
       }
 
-      final serverUrl = await _getWorkingServerUrl();
-      final streamUrl = '$serverUrl/api/stream/${song.videoId}';
+      // Check if song is downloaded locally
+      final downloadedPath = await _downloadService.getDownloadedFilePath(song.videoId);
 
-      print('🎵 Streaming: $streamUrl');
+      final AudioSource audioSource;
+      if (downloadedPath != null) {
+        print('🎵 Playing from download: ${song.title}');
+        audioSource = AudioSource.file(downloadedPath);
+      } else {
+        final serverUrl = await _getWorkingServerUrl();
+        final streamUrl = '$serverUrl/api/stream/${song.videoId}';
 
-      final audioSource = AudioSource.uri(
-        Uri.parse(streamUrl),
-        headers: {'Connection': 'keep-alive', 'Accept': '*/*'},
-      );
+        print('🎵 Streaming: $streamUrl');
+        audioSource = AudioSource.uri(
+          Uri.parse(streamUrl),
+          headers: {'Connection': 'keep-alive', 'Accept': '*/*'},
+        );
+      }
 
       await _audioPlayer.setAudioSource(audioSource);
       print('✅ Audio source set');
@@ -338,6 +348,12 @@ class AudioPlayerService {
       print('❌ Error buffering next song: $e');
       _bufferedNextSong = null;
     }
+  }
+
+  Future<void> clearBuffer() async {
+    await _nextAudioPlayer.stop();
+    _bufferedNextSong = null;
+    print('🧹 Cleared audio buffer');
   }
 
   Future<void> playBufferedSong() async {

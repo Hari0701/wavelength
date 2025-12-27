@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 import 'song.dart';
 import 'user.dart';
 
@@ -8,11 +9,12 @@ class QueueItem {
   final DateTime addedAt;
 
   QueueItem({
-    required this.id,
+    String? id,
     required this.song,
     required this.addedBy,
-    required this.addedAt,
-  });
+    DateTime? addedAt,
+  })  : id = id ?? const Uuid().v4(),
+        addedAt = addedAt ?? DateTime.now();
 
   Map<String, dynamic> toJson() {
     return {

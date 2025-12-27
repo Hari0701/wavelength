@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../models/user.dart';
 import '../providers/room_provider.dart';
+import '../providers/library_provider.dart';
 import 'home_screen.dart';
+import 'personal_home_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -52,6 +54,40 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     super.dispose();
   }
 
+  Future<void> _listenPersonally() async {
+    if (_nameController.text.trim().isEmpty) {
+      _showError('Please enter your name');
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final user = User(
+        id: const Uuid().v4(),
+        name: _nameController.text.trim(),
+        emoji: _selectedEmoji,
+      );
+
+      // Initialize library provider
+      final library = context.read<LibraryProvider>();
+      library.initialize(user.id);
+
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PersonalHomeScreen(user: user),
+          ),
+        );
+      }
+    } catch (e) {
+      _showError('Failed to start: $e');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   Future<void> _createRoom() async {
     if (_nameController.text.trim().isEmpty) {
       _showError('Please enter your name');
@@ -69,6 +105,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
       final roomProvider = context.read<RoomProvider>();
       await roomProvider.createRoom(user);
+
+      // Initialize library provider
+      final library = context.read<LibraryProvider>();
+      library.initialize(user.id);
 
       if (mounted) {
         Navigator.pushReplacement(
@@ -105,6 +145,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
       final roomProvider = context.read<RoomProvider>();
       await roomProvider.joinRoom(_codeController.text.trim(), user);
+
+      // Initialize library provider
+      final library = context.read<LibraryProvider>();
+      library.initialize(user.id);
 
       if (mounted) {
         Navigator.pushReplacement(
@@ -217,11 +261,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
               const SizedBox(height: 40),
 
-              // Create room button
+              // Personal Listen button (prominent)
               ElevatedButton.icon(
-                onPressed: _isLoading ? null : _createRoom,
-                icon: const Icon(Icons.add),
-                label: Text(_isLoading ? 'Creating...' : 'Create Room'),
+                onPressed: _isLoading ? null : _listenPersonally,
+                icon: const Icon(Icons.headphones),
+                label: Text(_isLoading ? 'Loading...' : 'Listen Personally'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                ),
               ),
 
               const SizedBox(height: 24),
@@ -233,8 +281,37 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Text(
+                      'LISTEN TOGETHER',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  const Expanded(child: Divider()),
+                ],
+              ),
+
+              const SizedBox(height: 24),
+
+              // Create room button
+              ElevatedButton.icon(
+                onPressed: _isLoading ? null : _createRoom,
+                icon: const Icon(Icons.add),
+                label: Text(_isLoading ? 'Creating...' : 'Create Room'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Theme.of(context).cardTheme.color,
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Divider with "or"
+              Row(
+                children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
                       'OR',
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
                   const Expanded(child: Divider()),

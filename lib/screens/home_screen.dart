@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/room_provider.dart';
+import '../providers/library_provider.dart';
 import '../widgets/player_widget.dart';
 import '../widgets/queue_widget.dart';
 import 'search_screen.dart';
+import 'library_screen.dart';
 import 'welcome_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -161,6 +163,40 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(width: 12),
 
+                    // Library Button
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        // Initialize library with user ID
+                        final roomProvider = context.read<RoomProvider>();
+                        final userId = roomProvider.currentUser?.id;
+                        if (userId != null) {
+                          final library = context.read<LibraryProvider>();
+                          library.initialize(userId);
+                        }
+
+                        if (mounted) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const LibraryScreen(),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.library_music),
+                      label: const Text('Library'),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 16,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+
                     // Search Button
                     ElevatedButton.icon(
                       onPressed: () {
@@ -175,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: const Text('Search'),
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+                          horizontal: 16,
                           vertical: 16,
                         ),
                         shape: RoundedRectangleBorder(
