@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:http/http.dart' as http;
+import 'package:permission_handler/permission_handler.dart';
 import '../models/song.dart';
 import 'remote_config_service.dart';
 
@@ -15,6 +16,12 @@ class AudioPlayerService {
   AudioHandler? _audioHandler;
   bool _initialized = false;
   Timer? _keepAliveTimer;
+
+  // Callbacks for notification controls (will be set by SyncService)
+  Future<void> Function()? onPlayFromNotification;
+  Future<void> Function()? onPauseFromNotification;
+  Future<void> Function()? onSkipToNextFromNotification;
+  Future<void> Function()? onSkipToPreviousFromNotification;
 
   AudioPlayer get player => _audioPlayer;
   Song? _currentSong;
@@ -48,12 +55,12 @@ class AudioPlayerService {
 
     try {
       _audioHandler = await AudioService.init(
-        builder: () => CustomAudioHandler(_audioPlayer),
+        builder: () => CustomAudioHandler(_audioPlayer, this),
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.wavelength.app.channel.audio',
           androidNotificationChannelName: 'Wavelength Music Playback',
           androidNotificationOngoing: false,
-          androidStopForegroundOnPause: true,
+          androidStopForegroundOnPause: false,
         ),
       );
       _initialized = true;
@@ -119,7 +126,15 @@ class AudioPlayerService {
   StreamSubscription<PlayerState>? _loadingStateSubscription;
   Timer? _loadingTimeoutTimer;
 
+  Future<void> _requestNotificationPermission() async {
+    if (await Permission.notification.isDenied) {
+      await Permission.notification.request();
+    }
+  }
+
   Future<void> playSong(Song song, {bool showBlockingLoader = false}) async {
+    // Request notification permission for Android 13+
+    await _requestNotificationPermission();
     try {
       // Check if this song is already buffered
       if (_bufferedNextSong?.videoId == song.videoId) {
@@ -362,15 +377,52 @@ class AudioPlayerService {
 
 class CustomAudioHandler extends BaseAudioHandler {
   final AudioPlayer _player;
+  final AudioPlayerService _service;
 
-  CustomAudioHandler(this._player) {
+  CustomAudioHandler(this._player, this._service) {
+    // Initialize with default state
+    playbackState.add(PlaybackState(
+      controls: [
+        MediaControl.skipToPrevious,
+        MediaControl.play,
+        MediaControl.skipToNext,
+      ],
+      systemActions: const {
+        MediaAction.seek,
+        MediaAction.seekForward,
+        MediaAction.seekBackward,
+      },
+      androidCompactActionIndices: const [0, 1, 2],
+      processingState: AudioProcessingState.idle,
+      playing: false,
+      updatePosition: Duration.zero,
+      speed: 1.0,
+    ));
+
+    // Listen to player state changes and update notification
     _player.playbackEventStream.listen((event) {
+      final playing = _player.playing;
       playbackState.add(
         playbackState.value.copyWith(
-          playing: _player.playing,
+          playing: playing,
           processingState: _getProcessingState(),
           updatePosition: _player.position,
+          bufferedPosition: _player.bufferedPosition,
+          speed: _player.speed,
+          controls: [
+            MediaControl.skipToPrevious,
+            if (playing) MediaControl.pause else MediaControl.play,
+            MediaControl.skipToNext,
+          ],
+          androidCompactActionIndices: const [0, 1, 2],
         ),
+      );
+    });
+
+    // Also listen to position stream for progress updates
+    _player.positionStream.listen((position) {
+      playbackState.add(
+        playbackState.value.copyWith(updatePosition: position),
       );
     });
   }
@@ -396,13 +448,45 @@ class CustomAudioHandler extends BaseAudioHandler {
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() async {
+    // Call the callback from SyncService to properly sync across devices
+    if (_service.onPlayFromNotification != null) {
+      await _service.onPlayFromNotification!();
+    } else {
+      await _player.play();
+    }
+  }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() async {
+    // Call the callback from SyncService to properly sync across devices
+    if (_service.onPauseFromNotification != null) {
+      await _service.onPauseFromNotification!();
+    } else {
+      await _player.pause();
+    }
+  }
 
   @override
-  Future<void> stop() => _player.stop();
+  Future<void> skipToNext() async {
+    if (_service.onSkipToNextFromNotification != null) {
+      await _service.onSkipToNextFromNotification!();
+    }
+  }
+
+  @override
+  Future<void> skipToPrevious() async {
+    if (_service.onSkipToPreviousFromNotification != null) {
+      await _service.onSkipToPreviousFromNotification!();
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    await _player.stop();
+    // Clear the notification when stopped
+    await super.stop();
+  }
 
   @override
   Future<void> seek(Duration position) => _player.seek(position);

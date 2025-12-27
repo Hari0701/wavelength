@@ -30,6 +30,12 @@ class SyncService {
     _currentRoomCode = roomCode;
     _isFirstSong = true; // Reset on new room
 
+    // Set up notification control callbacks
+    _audioService.onPlayFromNotification = () async => await play();
+    _audioService.onPauseFromNotification = () async => await pause();
+    _audioService.onSkipToNextFromNotification = () async => await skipToNext();
+    _audioService.onSkipToPreviousFromNotification = () async => await skipToPrevious();
+
     _roomSubscription = _firebaseService.listenToRoom(roomCode).listen((room) {
       if (room != null) {
         // Allow local updates to trigger playback (for next/prev to auto-play)
