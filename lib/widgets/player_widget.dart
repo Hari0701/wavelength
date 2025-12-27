@@ -306,58 +306,11 @@ class _PlayerWidgetState extends State<PlayerWidget>
 
                     const SizedBox(height: 16),
 
-                    // Playback Controls
+                    // Playback Controls with Like and Download buttons
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Skip to Previous - only disable during blocking load
-                        IconButton(
-                          icon: const Icon(Icons.skip_previous),
-                          iconSize: 40,
-                          onPressed: isBlockingLoad || isBackgroundLoad
-                              ? null
-                              : playbackProvider.skipToPrevious,
-                        ),
-                        const SizedBox(width: 24),
-
-                        // Play/Pause - always enabled unless blocking
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: IconButton(
-                            icon: Icon(
-                              playbackProvider.isPlaying
-                                  ? Icons.pause
-                                  : Icons.play_arrow,
-                            ),
-                            iconSize: 48,
-                            onPressed: isBlockingLoad
-                                ? null
-                                : playbackProvider.togglePlayPause,
-                          ),
-                        ),
-                        const SizedBox(width: 24),
-
-                        // Skip to Next - only disable during blocking load
-                        IconButton(
-                          icon: const Icon(Icons.skip_next),
-                          iconSize: 40,
-                          onPressed: isBlockingLoad || isBackgroundLoad
-                              ? null
-                              : playbackProvider.skipToNext,
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // Heart and Download buttons
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Like button
+                        // Like button (left)
                         FutureBuilder<bool>(
                           future: library.isSongLiked(currentSong.videoId),
                           builder: (context, snapshot) {
@@ -375,9 +328,49 @@ class _PlayerWidgetState extends State<PlayerWidget>
                             );
                           },
                         ),
-                        const SizedBox(width: 24),
+                        const SizedBox(width: 8),
 
-                        // Download button
+                        // Skip to Previous
+                        IconButton(
+                          icon: const Icon(Icons.skip_previous),
+                          iconSize: 40,
+                          onPressed: isBlockingLoad || isBackgroundLoad
+                              ? null
+                              : playbackProvider.skipToPrevious,
+                        ),
+                        const SizedBox(width: 8),
+
+                        // Play/Pause - center button
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: IconButton(
+                            icon: Icon(
+                              playbackProvider.isPlaying
+                                  ? Icons.pause
+                                  : Icons.play_arrow,
+                            ),
+                            iconSize: 48,
+                            onPressed: isBlockingLoad
+                                ? null
+                                : playbackProvider.togglePlayPause,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+
+                        // Skip to Next
+                        IconButton(
+                          icon: const Icon(Icons.skip_next),
+                          iconSize: 40,
+                          onPressed: isBlockingLoad || isBackgroundLoad
+                              ? null
+                              : playbackProvider.skipToNext,
+                        ),
+                        const SizedBox(width: 8),
+
+                        // Download button (right) with cancel functionality
                         FutureBuilder<bool>(
                           future: library.isDownloaded(currentSong.videoId),
                           builder: (context, snapshot) {
@@ -385,30 +378,44 @@ class _PlayerWidgetState extends State<PlayerWidget>
                             final isDownloading = library.isDownloading(currentSong.videoId);
 
                             if (isDownloading) {
-                              return SizedBox(
-                                width: 32,
-                                height: 32,
-                                child: StreamBuilder<double>(
-                                  stream: library.getDownloadProgress(currentSong.videoId),
-                                  builder: (context, progressSnapshot) {
-                                    final progress = progressSnapshot.data ?? 0.0;
-                                    return Stack(
-                                      alignment: Alignment.center,
-                                      children: [
-                                        CircularProgressIndicator(
-                                          value: progress,
-                                          strokeWidth: 2,
-                                        ),
-                                        Text(
-                                          '${(progress * 100).toInt()}%',
-                                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                            fontSize: 8,
+                              return StreamBuilder<double>(
+                                stream: library.getDownloadProgress(currentSong.videoId),
+                                builder: (context, progressSnapshot) {
+                                  final progress = progressSnapshot.data ?? 0.0;
+                                  return InkWell(
+                                    onTap: () async {
+                                      // Cancel download
+                                      await library.cancelDownload(currentSong.videoId);
+                                      setState(() {});
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Download cancelled'),
+                                            duration: Duration(seconds: 1),
                                           ),
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                ),
+                                        );
+                                      }
+                                    },
+                                    child: SizedBox(
+                                      width: 40,
+                                      height: 40,
+                                      child: Stack(
+                                        alignment: Alignment.center,
+                                        children: [
+                                          SizedBox(
+                                            width: 32,
+                                            height: 32,
+                                            child: CircularProgressIndicator(
+                                              value: progress,
+                                              strokeWidth: 2.5,
+                                            ),
+                                          ),
+                                          const Icon(Icons.close, size: 16),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
                               );
                             }
 

@@ -127,6 +127,11 @@ class LibraryProvider with ChangeNotifier {
     _refreshDownloads();
   }
 
+  Future<void> cancelDownload(String videoId) async {
+    await _downloadService.cancelDownload(videoId);
+    _refreshDownloads();
+  }
+
   Future<void> deleteDownload(String videoId) async {
     await _downloadService.deleteDownload(videoId);
     _refreshDownloads();

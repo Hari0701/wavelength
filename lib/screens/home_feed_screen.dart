@@ -4,16 +4,15 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/library_provider.dart';
 import '../services/history_service.dart';
 import '../services/personal_playback_service.dart';
+import '../services/youtube_service.dart';
 import '../models/song.dart';
 import '../models/user.dart';
+import 'search_screen.dart';
 
 class HomeFeedScreen extends StatefulWidget {
   final User user;
 
-  const HomeFeedScreen({
-    super.key,
-    required this.user,
-  });
+  const HomeFeedScreen({super.key, required this.user});
 
   @override
   State<HomeFeedScreen> createState() => _HomeFeedScreenState();
@@ -21,9 +20,13 @@ class HomeFeedScreen extends StatefulWidget {
 
 class _HomeFeedScreenState extends State<HomeFeedScreen> {
   final HistoryService _historyService = HistoryService();
+  final YouTubeService _youtubeService = YouTubeService();
   List<Song> _recommendations = [];
   List<Song> _recentlyPlayed = [];
+  List<Song> _locationBasedSongs = [];
   bool _isLoading = true;
+  final String _userLocation =
+      'Tamil'; // Default location/language (can be updated based on actual location later)
 
   @override
   void initState() {
@@ -35,6 +38,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     setState(() => _isLoading = true);
 
     try {
+      // Load user's listening history recommendations
       final recommendations = await _historyService.getRecommendations(
         widget.user.id,
         limit: 10,
@@ -44,9 +48,25 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         limit: 10,
       );
 
+      // Load location-based songs (trending in user's location)
+      // This shows popular songs in the user's region/language
+      // Over time, this will be personalized based on listening history
+      List<Song> locationBasedSongs = [];
+      if (recommendations.isEmpty && recentlyPlayed.isEmpty) {
+        // New user - show location-based trending
+        try {
+          locationBasedSongs = await _youtubeService.getTrendingMusic(
+            language: _userLocation.toLowerCase(),
+          );
+        } catch (e) {
+          print('Error loading location-based songs: $e');
+        }
+      }
+
       setState(() {
         _recommendations = recommendations;
         _recentlyPlayed = recentlyPlayed;
+        _locationBasedSongs = locationBasedSongs.take(15).toList();
         _isLoading = false;
       });
     } catch (e) {
@@ -63,28 +83,66 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               children: [
-                // Header
+                // Header with Search Bar
                 Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        widget.user.emoji,
-                        style: const TextStyle(fontSize: 32),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      // User info
+                      Row(
                         children: [
                           Text(
-                            'Welcome back,',
-                            style: Theme.of(context).textTheme.bodyMedium,
+                            widget.user.emoji,
+                            style: const TextStyle(fontSize: 32),
                           ),
+                          const SizedBox(width: 12),
                           Text(
                             widget.user.name,
                             style: Theme.of(context).textTheme.displayMedium,
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Search bar
+                      InkWell(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const SearchScreen(),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).cardColor,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Theme.of(context).dividerColor,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.search,
+                                color: Theme.of(
+                                  context,
+                                ).textTheme.bodyMedium?.color,
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Search songs...',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -99,8 +157,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                     child: Text(
                       'Your Top Picks',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   SizedBox(
@@ -110,9 +168,32 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       itemCount: _recommendations.length,
                       itemBuilder: (context, index) {
-                        return _buildRecommendationCard(_recommendations[index]);
+                        return _buildRecommendationCard(
+                          _recommendations[index],
+                        );
                       },
                     ),
+                  ),
+                ],
+
+                // Location-Based / Trending (for new users)
+                if (_locationBasedSongs.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Popular in Your Area',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _locationBasedSongs.length,
+                    itemBuilder: (context, index) {
+                      return _buildSongListTile(_locationBasedSongs[index]);
+                    },
                   ),
                 ],
 
@@ -123,8 +204,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                     child: Text(
                       'Recently Played',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   ListView.builder(
@@ -137,8 +218,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   ),
                 ],
 
-                // Empty state
-                if (_recommendations.isEmpty && _recentlyPlayed.isEmpty)
+                // Empty state (only show if all sections are empty)
+                if (_recommendations.isEmpty &&
+                    _recentlyPlayed.isEmpty &&
+                    _locationBasedSongs.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(32),
                     child: Column(
@@ -200,9 +283,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 width: 160,
                 height: 120,
                 fit: BoxFit.cover,
-                placeholder: (context, url) => Container(
-                  color: Theme.of(context).cardTheme.color,
-                ),
+                placeholder: (context, url) =>
+                    Container(color: Theme.of(context).cardTheme.color),
               ),
             ),
             const SizedBox(height: 8),
@@ -234,16 +316,11 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           width: 56,
           height: 56,
           fit: BoxFit.cover,
-          placeholder: (context, url) => Container(
-            color: Theme.of(context).cardTheme.color,
-          ),
+          placeholder: (context, url) =>
+              Container(color: Theme.of(context).cardTheme.color),
         ),
       ),
-      title: Text(
-        song.title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         song.channelName,
         maxLines: 1,

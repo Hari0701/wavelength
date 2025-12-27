@@ -29,12 +29,12 @@ class _SearchScreenState extends State<SearchScreen> {
   String? _selectedLanguage;
 
   final List<String> _languages = [
-    'Hindi',
     'Tamil',
+    'Hindi',
+    'English',
+    'Japanese',
     'Telugu',
     'Malayalam',
-    'Japanese',
-    'English',
   ];
 
   @override
@@ -53,7 +53,7 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() => _isSearching = true);
     try {
       final results = await _youtubeService.getTrendingMusic(
-        language: _selectedLanguage?.toLowerCase() ?? 'english',
+        language: _selectedLanguage?.toLowerCase() ?? 'tamil',
       );
       setState(() => _searchResults = results);
     } catch (e) {

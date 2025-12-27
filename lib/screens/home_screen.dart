@@ -16,8 +16,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  bool _showQueue = false;
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+  final DraggableScrollableController _sheetController = DraggableScrollableController();
 
   Future<void> _leaveRoom() async {
     final confirmed = await showDialog<bool>(
@@ -147,116 +147,259 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          // Player Section
-          Expanded(
-            child: _showQueue ? const QueueWidget() : const PlayerWidget(),
-          ),
+          // Player Section (full screen)
+          const PlayerWidget(),
 
-          // Bottom Action Bar
-          Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
-                  blurRadius: 8,
-                  offset: const Offset(0, -2),
-                ),
-              ],
-            ),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    // Queue/Player Toggle Button
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () =>
-                            setState(() => _showQueue = !_showQueue),
-                        icon: Icon(
-                          _showQueue ? Icons.play_circle : Icons.queue_music,
-                        ),
-                        label: Text(_showQueue ? 'Player' : 'Queue'),
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
+          // Bottom Sheet Queue (YouTube Music style)
+          DraggableScrollableSheet(
+            controller: _sheetController,
+            initialChildSize: 0.1,
+            minChildSize: 0.1,
+            maxChildSize: 0.9,
+            snap: true,
+            snapSizes: const [0.1, 0.5, 0.9],
+            builder: (context, scrollController) {
+              return Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.2),
+                      blurRadius: 10,
+                      offset: const Offset(0, -2),
                     ),
-                    const SizedBox(width: 12),
-
-                    // Library Button
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        // Initialize library with user ID
-                        final roomProvider = context.read<RoomProvider>();
-                        final userId = roomProvider.currentUser?.id;
-                        if (userId != null) {
-                          final library = context.read<LibraryProvider>();
-                          library.initialize(userId);
-                        }
-
-                        if (mounted) {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LibraryScreen(),
-                            ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    // Drag handle
+                    GestureDetector(
+                      onTap: () {
+                        // Toggle between minimized and expanded
+                        if (_sheetController.size < 0.3) {
+                          _sheetController.animateTo(
+                            0.5,
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeOut,
+                          );
+                        } else {
+                          _sheetController.animateTo(
+                            0.1,
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeOut,
                           );
                         }
                       },
-                      icon: const Icon(Icons.library_music),
-                      label: const Text('Library'),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 16,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Column(
+                          children: [
+                            // Drag indicator
+                            Container(
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).dividerColor,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            // Buttons row
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              child: Row(
+                                children: [
+                                  // Library Button
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: () async {
+                                        // Initialize library with user ID
+                                        final roomProvider = context.read<RoomProvider>();
+                                        final userId = roomProvider.currentUser?.id;
+                                        if (userId != null) {
+                                          final library = context.read<LibraryProvider>();
+                                          library.initialize(userId);
+                                        }
+
+                                        if (mounted) {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => const LibraryScreen(),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                      icon: const Icon(Icons.library_music, size: 20),
+                                      label: const Text('Library'),
+                                      style: ElevatedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 12,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+
+                                  // Search Button
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => const SearchScreen(),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.search, size: 20),
+                                      label: const Text('Search'),
+                                      style: ElevatedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 12,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
 
-                    // Search Button
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SearchScreen(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.search),
-                      label: const Text('Search'),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 16,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                    const Divider(height: 1),
+
+                    // Queue content
+                    Expanded(
+                      child: Consumer<RoomProvider>(
+                        builder: (context, roomProvider, _) {
+                          final room = roomProvider.currentRoom;
+                          final queue = room?.queue ?? [];
+                          final currentIndex = room?.currentSongIndex;
+
+                          if (queue.isEmpty) {
+                            return const Center(
+                              child: Text('Queue is empty'),
+                            );
+                          }
+
+                          return ListView.builder(
+                            controller: scrollController,
+                            itemCount: queue.length,
+                            itemBuilder: (context, index) {
+                              final item = queue[index];
+                              final isCurrentSong = index == currentIndex;
+
+                              return Dismissible(
+                                key: ValueKey(item.id),
+                                background: Container(
+                                  color: Colors.red,
+                                  alignment: Alignment.centerRight,
+                                  padding: const EdgeInsets.only(right: 16),
+                                  child: const Icon(Icons.delete, color: Colors.white),
+                                ),
+                                direction: DismissDirection.endToStart,
+                                onDismissed: (_) {
+                                  roomProvider.removeFromQueue(item.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Removed from queue'),
+                                      duration: Duration(seconds: 1),
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: isCurrentSong
+                                        ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
+                                        : null,
+                                    border: isCurrentSong
+                                        ? Border(
+                                            left: BorderSide(
+                                              color: Theme.of(context).colorScheme.primary,
+                                              width: 4,
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+                                  child: ListTile(
+                                    leading: Icon(
+                                      isCurrentSong ? Icons.play_arrow : Icons.music_note,
+                                      color: isCurrentSong
+                                          ? Theme.of(context).colorScheme.primary
+                                          : null,
+                                    ),
+                                    title: Text(
+                                      item.song.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      '${item.song.channelName} • ${item.addedBy.name}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onTap: () async {
+                                      if (!isCurrentSong) {
+                                        try {
+                                          await roomProvider.playQueueItem(index);
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text('Playing: ${item.song.title}'),
+                                                duration: const Duration(seconds: 1),
+                                              ),
+                                            );
+                                          }
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(
+                                                content: Text('Failed to play song'),
+                                                duration: Duration(seconds: 1),
+                                              ),
+                                            );
+                                          }
+                                        }
+                                      }
+                                    },
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
                       ),
                     ),
                   ],
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ],
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _sheetController.dispose();
+    super.dispose();
   }
 }

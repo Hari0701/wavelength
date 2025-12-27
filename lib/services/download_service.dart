@@ -19,6 +19,7 @@ class DownloadService {
 
   final Map<String, StreamController<double>> _progressControllers = {};
   final Set<String> _activeDownloads = {};
+  final Map<String, bool> _cancelFlags = {}; // Track cancellation requests
 
   // Stream for download progress
   Stream<double> getDownloadProgress(String videoId) {
@@ -29,6 +30,22 @@ class DownloadService {
   // Check if download is in progress
   bool isDownloading(String videoId) => _activeDownloads.contains(videoId);
 
+  // Cancel download
+  Future<void> cancelDownload(String videoId) async {
+    if (_activeDownloads.contains(videoId)) {
+      _cancelFlags[videoId] = true;
+      _activeDownloads.remove(videoId);
+      await _db.updateDownloadStatus(
+        videoId,
+        DownloadStatus.failed,
+        errorMessage: 'Cancelled by user',
+      );
+      _progressControllers[videoId]?.close();
+      _progressControllers.remove(videoId);
+      _cancelFlags.remove(videoId);
+    }
+  }
+
   // Download a song
   Future<void> downloadSong(Song song) async {
     if (_activeDownloads.contains(song.videoId)) {
@@ -37,6 +54,7 @@ class DownloadService {
     }
 
     _activeDownloads.add(song.videoId);
+    _cancelFlags[song.videoId] = false;
 
     // Create download entry
     final downloadedSong = DownloadedSong.fromSong(song);
@@ -45,15 +63,32 @@ class DownloadService {
     try {
       await _db.updateDownloadStatus(song.videoId, DownloadStatus.downloading);
 
-      // Try YouTube direct download first
+      // Check for cancellation
+      if (_cancelFlags[song.videoId] == true) {
+        throw Exception('Cancelled by user');
+      }
+
+      // Try proxy download first (more reliable than YouTube direct)
       File? downloadedFile;
       try {
-        print('🔄 Trying YouTube direct download for: ${song.title}');
-        downloadedFile = await _downloadFromYouTube(song);
-      } catch (e) {
-        print('❌ YouTube download failed: $e');
-        print('🔄 Falling back to proxy download');
+        print('Downloading from proxy: ${song.title}');
         downloadedFile = await _downloadFromProxy(song);
+      } catch (e) {
+        print('Proxy download failed: $e');
+        // Check for cancellation before retry
+        if (_cancelFlags[song.videoId] == true) {
+          throw Exception('Cancelled by user');
+        }
+        print('Trying YouTube direct download');
+        downloadedFile = await _downloadFromYouTube(song);
+      }
+
+      // Check for cancellation after download
+      if (_cancelFlags[song.videoId] == true) {
+        if (downloadedFile != null && await downloadedFile.exists()) {
+          await downloadedFile.delete();
+        }
+        throw Exception('Cancelled by user');
       }
 
       if (downloadedFile != null) {
@@ -70,7 +105,7 @@ class DownloadService {
         throw Exception('Failed to download file');
       }
     } catch (e) {
-      print('❌ Download error: $e');
+      print('Download error: $e');
       await _db.updateDownloadStatus(
         song.videoId,
         DownloadStatus.failed,
@@ -78,6 +113,7 @@ class DownloadService {
       );
     } finally {
       _activeDownloads.remove(song.videoId);
+      _cancelFlags.remove(song.videoId);
       _progressControllers[song.videoId]?.close();
       _progressControllers.remove(song.videoId);
     }
@@ -104,42 +140,100 @@ class DownloadService {
     int downloaded = 0;
     final totalSize = audioStream.size.totalBytes;
 
-    await for (final data in stream) {
-      fileStream.add(data);
-      downloaded += data.length;
+    try {
+      await for (final data in stream) {
+        // Check for cancellation
+        if (_cancelFlags[song.videoId] == true) {
+          await fileStream.close();
+          if (await file.exists()) {
+            await file.delete();
+          }
+          throw Exception('Cancelled by user');
+        }
 
-      final progress = downloaded / totalSize;
-      _updateProgress(song.videoId, progress);
-      await _db.updateDownloadStatus(
-        song.videoId,
-        DownloadStatus.downloading,
-        progress: progress,
-      );
+        fileStream.add(data);
+        downloaded += data.length;
+
+        final progress = downloaded / totalSize;
+        _updateProgress(song.videoId, progress);
+        await _db.updateDownloadStatus(
+          song.videoId,
+          DownloadStatus.downloading,
+          progress: progress,
+        );
+      }
+
+      await fileStream.close();
+      return file;
+    } catch (e) {
+      await fileStream.close();
+      if (await file.exists()) {
+        await file.delete();
+      }
+      rethrow;
     }
-
-    await fileStream.close();
-    return file;
   }
 
-  // Download from proxy (fallback)
+  // Download from proxy (server)
   Future<File?> _downloadFromProxy(Song song) async {
     final serverUrl = await _getWorkingServerUrl();
-    final streamUrl = '$serverUrl/api/stream/${song.videoId}';
+    final downloadUrl = '$serverUrl/api/download/${song.videoId}';
 
-    final response = await http.get(Uri.parse(streamUrl));
+    print('Starting download from: $downloadUrl');
+
+    final request = http.Request('GET', Uri.parse(downloadUrl));
+    final response = await request.send();
 
     if (response.statusCode != 200) {
-      throw Exception('Proxy download failed: ${response.statusCode}');
+      throw Exception('Server download failed: ${response.statusCode}');
     }
 
     final dir = await _getDownloadsDirectory();
     final filePath = '${dir.path}/${song.videoId}.m4a';
     final file = File(filePath);
 
-    await file.writeAsBytes(response.bodyBytes);
+    final contentLength = response.contentLength ?? 0;
+    int downloadedBytes = 0;
 
-    _updateProgress(song.videoId, 1.0);
-    return file;
+    final sink = file.openWrite();
+
+    try {
+      await for (final chunk in response.stream) {
+        // Check for cancellation
+        if (_cancelFlags[song.videoId] == true) {
+          await sink.close();
+          if (await file.exists()) {
+            await file.delete();
+          }
+          throw Exception('Cancelled by user');
+        }
+
+        sink.add(chunk);
+        downloadedBytes += chunk.length;
+
+        // Update progress
+        if (contentLength > 0) {
+          final progress = downloadedBytes / contentLength;
+          _updateProgress(song.videoId, progress);
+          await _db.updateDownloadStatus(
+            song.videoId,
+            DownloadStatus.downloading,
+            progress: progress,
+          );
+        }
+      }
+
+      await sink.close();
+      _updateProgress(song.videoId, 1.0);
+      print('Download completed from proxy');
+      return file;
+    } catch (e) {
+      await sink.close();
+      if (await file.exists()) {
+        await file.delete();
+      }
+      rethrow;
+    }
   }
 
   Future<String> _getWorkingServerUrl() async {
