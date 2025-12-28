@@ -77,12 +77,19 @@ class LibraryProvider with ChangeNotifier {
   }
 
   void _cleanup() {
+    print('🧹 LibraryProvider cleanup started');
     _likedSongsSubscription?.cancel();
     _playlistsSubscription?.cancel();
     _downloadsRefreshTimer?.cancel();
     _likedSongsSubscription = null;
     _playlistsSubscription = null;
     _downloadsRefreshTimer = null;
+
+    // Clear data to prevent stale/duplicate data showing
+    _likedSongs = [];
+    _playlists = [];
+    _downloads = [];
+    print('🧹 LibraryProvider cleanup complete');
   }
 
   Future<void> _refreshDownloads() async {

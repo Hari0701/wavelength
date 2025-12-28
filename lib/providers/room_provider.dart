@@ -141,6 +141,24 @@ class RoomProvider with ChangeNotifier {
     await _syncService.jumpToSong(index);
   }
 
+  // Update playback state (play/pause/position)
+  Future<void> updatePlaybackState({
+    bool? isPlaying,
+    int? positionMs,
+  }) async {
+    if (_currentRoom == null) return;
+
+    try {
+      await _firebaseService.updatePlaybackState(
+        code: _currentRoom!.code,
+        isPlaying: isPlaying,
+        positionMs: positionMs,
+      );
+    } catch (e) {
+      print('Error updating playback state: $e');
+    }
+  }
+
   @override
   void dispose() {
     _roomSubscription?.cancel();

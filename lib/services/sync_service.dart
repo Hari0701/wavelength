@@ -21,6 +21,7 @@ class SyncService {
   bool _isLocalUpdate = false;
   bool _isFirstSong = true; // Track if this is the first song
   Room? _lastKnownRoomState; // Track the last known room state from Firebase
+  DateTime? _lastRoomStateUpdate; // Track when last Firebase update arrived
 
   final StreamController<bool> _syncingController =
       StreamController<bool>.broadcast();
@@ -63,8 +64,9 @@ class SyncService {
     _isSyncing = true;
     _syncingController.add(true);
 
-    // Store the latest room state from Firebase
+    // Store the latest room state from Firebase with timestamp
     _lastKnownRoomState = room;
+    _lastRoomStateUpdate = DateTime.now();
 
     try {
       final currentSong = room.currentSong;
@@ -87,6 +89,15 @@ class SyncService {
         await _audioService.playSong(
           currentSong.song,
           showBlockingLoader: showBlockingLoader,
+        );
+
+        // CRITICAL: Explicitly reset position to 0ms after loading new song
+        await _audioService.seek(Duration.zero);
+
+        // Update Firebase to confirm position is at 0
+        await _roomProvider.updatePlaybackState(
+          positionMs: 0,
+          isPlaying: room.isPlaying,
         );
 
         // Preload next songs in background
@@ -185,10 +196,13 @@ class SyncService {
     if (_currentRoomCode == null || _isSyncing) return;
 
     // CRITICAL FIX: Check BOTH local playback state AND Firebase room state
-    // This prevents position updates when remote user has paused
-    // but local device hasn't received the pause event yet
+    // Additionally, ensure the room state is fresh (not stale from network delay)
+    final roomStateFresh = _lastRoomStateUpdate != null &&
+        DateTime.now().difference(_lastRoomStateUpdate!).inSeconds < 10;
+
     final shouldSync = _audioService.isPlaying &&
-                      (_lastKnownRoomState?.isPlaying ?? false);
+                      (_lastKnownRoomState?.isPlaying ?? false) &&
+                      roomStateFresh; // Don't sync if room state is stale
 
     if (!shouldSync) return;
 

@@ -64,12 +64,36 @@ class FirebaseService {
       return room;
     }
 
-    final updatedUsers = [...room.users, user];
-    await _database
-        .child('rooms/$code/users')
-        .set(updatedUsers.map((u) => u.toJson()).toList());
+    // CRITICAL FIX: Use transaction to prevent race condition
+    // when multiple users join simultaneously
+    final usersRef = _database.child('rooms/$code/users');
 
-    return room.copyWith(users: updatedUsers);
+    await usersRef.runTransaction((currentValue) {
+      if (currentValue == null) {
+        // Room was deleted, abort
+        return Transaction.abort();
+      }
+
+      final currentUsers = (currentValue as List)
+          .map((u) => User.fromJson(Map<String, dynamic>.from(u as Map)))
+          .toList();
+
+      // Double-check user not already added by another transaction
+      if (currentUsers.any((u) => u.id == user.id)) {
+        return Transaction.success(currentValue);
+      }
+
+      // Add user atomically
+      final updatedUsers = [...currentUsers, user];
+      return Transaction.success(
+        updatedUsers.map((u) => u.toJson()).toList()
+      );
+    });
+
+    // Fetch updated room
+    final updatedSnapshot = await _database.child('rooms/$code').get();
+    final updatedRoomData = Map<String, dynamic>.from(updatedSnapshot.value as Map);
+    return Room.fromJson(updatedRoomData);
   }
 
   // Leave room
@@ -291,59 +315,65 @@ class FirebaseService {
 
   // Skip to next song
   Future<void> skipToNext(String code) async {
-    final snapshot = await _database.child('rooms/$code').get();
+    // CRITICAL: Use transaction to prevent double-skip race condition
+    final roomRef = _database.child('rooms/$code');
 
-    if (!snapshot.exists) return;
+    await roomRef.runTransaction((currentValue) {
+      if (currentValue == null) return Transaction.abort();
 
-    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
-    final room = Room.fromJson(roomData);
+      final roomData = Map<String, dynamic>.from(currentValue as Map);
+      final room = Room.fromJson(roomData);
 
-    if (room.currentSongIndex == null) {
-      if (room.queue.isNotEmpty) {
-        await updatePlaybackState(
-          code: code,
-          currentSongIndex: 0,
-          positionMs: 0,
-        );
-      }
-    } else {
-      final nextIndex = room.currentSongIndex! + 1;
-      if (nextIndex < room.queue.length) {
-        await updatePlaybackState(
-          code: code,
-          currentSongIndex: nextIndex,
-          positionMs: 0,
-          isPlaying: true,
-        );
+      if (room.currentSongIndex == null) {
+        if (room.queue.isNotEmpty) {
+          roomData['currentSongIndex'] = 0;
+          roomData['positionMs'] = 0;
+          roomData['isPlaying'] = true;
+        }
       } else {
-        // End of queue
-        await updatePlaybackState(code: code, isPlaying: false, positionMs: 0);
+        final nextIndex = room.currentSongIndex! + 1;
+        if (nextIndex < room.queue.length) {
+          roomData['currentSongIndex'] = nextIndex;
+          roomData['positionMs'] = 0;
+          roomData['isPlaying'] = true;
+        } else {
+          // End of queue
+          roomData['isPlaying'] = false;
+          roomData['positionMs'] = 0;
+        }
       }
-    }
+
+      roomData['lastUpdated'] = ServerValue.timestamp;
+      return Transaction.success(roomData);
+    });
   }
 
   // Skip to previous song
   Future<void> skipToPrevious(String code) async {
-    final snapshot = await _database.child('rooms/$code').get();
+    // CRITICAL: Use transaction to prevent double-skip race condition
+    final roomRef = _database.child('rooms/$code');
 
-    if (!snapshot.exists) return;
+    await roomRef.runTransaction((currentValue) {
+      if (currentValue == null) return Transaction.abort();
 
-    final roomData = Map<String, dynamic>.from(snapshot.value as Map);
-    final room = Room.fromJson(roomData);
+      final roomData = Map<String, dynamic>.from(currentValue as Map);
+      final room = Room.fromJson(roomData);
 
-    if (room.currentSongIndex == null || room.currentSongIndex! <= 0) {
-      // Already at first song or no song playing, restart current song
-      await updatePlaybackState(code: code, positionMs: 0, isPlaying: true);
-    } else {
-      // Go to previous song
-      final previousIndex = room.currentSongIndex! - 1;
-      await updatePlaybackState(
-        code: code,
-        currentSongIndex: previousIndex,
-        positionMs: 0,
-        isPlaying: true,
-      );
-    }
+      if (room.currentSongIndex == null || room.currentSongIndex! <= 0) {
+        // Already at first song or no song playing, restart current song
+        roomData['positionMs'] = 0;
+        roomData['isPlaying'] = true;
+      } else {
+        // Go to previous song
+        final previousIndex = room.currentSongIndex! - 1;
+        roomData['currentSongIndex'] = previousIndex;
+        roomData['positionMs'] = 0;
+        roomData['isPlaying'] = true;
+      }
+
+      roomData['lastUpdated'] = ServerValue.timestamp;
+      return Transaction.success(roomData);
+    });
   }
 
   // Clear queue
