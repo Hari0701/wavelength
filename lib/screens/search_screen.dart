@@ -6,6 +6,7 @@ import '../models/queue_item.dart';
 import '../services/youtube_service.dart';
 import '../services/personal_playback_service.dart';
 import '../services/astrology_service.dart';
+import '../services/location_service.dart';
 import '../providers/room_provider.dart';
 import '../providers/library_provider.dart';
 
@@ -25,10 +26,12 @@ class _SearchScreenState extends State<SearchScreen> {
   final _searchController = TextEditingController();
   final _youtubeService = YouTubeService();
   final _astrologyService = AstrologyService();
+  final _locationService = LocationService();
 
   List<Song> _searchResults = [];
   bool _isSearching = false;
   String? _selectedLanguage;
+  String? _detectedLanguage;
   CosmicMood? _cosmicMood;
   final Set<String> _addingToQueue = {}; // Track songs being added
 
@@ -39,11 +42,30 @@ class _SearchScreenState extends State<SearchScreen> {
     'Japanese',
     'Telugu',
     'Malayalam',
+    'Kannada',
   ];
 
   @override
   void initState() {
     super.initState();
+    _initializeScreen();
+  }
+
+  Future<void> _initializeScreen() async {
+    // Get regional language based on location
+    try {
+      final language = await _locationService.getRegionalLanguage();
+      if (language != null && mounted) {
+        setState(() {
+          _detectedLanguage = language;
+        });
+        print('📍 Auto-selected language: $language');
+      }
+    } catch (e) {
+      print('📍 Failed to get regional language: $e');
+    }
+
+    // Load cosmic mood and trending
     _loadCosmicMoodAndTrending();
   }
 
@@ -72,11 +94,18 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
+  String _getCurrentLanguage() {
+    // Priority: Manual selection > Detected region > Default (tamil)
+    return _selectedLanguage?.toLowerCase() ??
+           _detectedLanguage?.toLowerCase() ??
+           'tamil';
+  }
+
   Future<void> _loadTrending() async {
     setState(() => _isSearching = true);
     try {
       final results = await _youtubeService.getTrendingMusic(
-        language: _selectedLanguage?.toLowerCase() ?? 'tamil',
+        language: _getCurrentLanguage(),
       );
       setState(() => _searchResults = results);
     } catch (e) {
@@ -91,7 +120,7 @@ class _SearchScreenState extends State<SearchScreen> {
     try {
       final results = await _youtubeService.searchSongs(
         genre,
-        language: _selectedLanguage?.toLowerCase(),
+        language: _getCurrentLanguage(),
       );
       setState(() => _searchResults = results);
     } catch (e) {
@@ -113,7 +142,7 @@ class _SearchScreenState extends State<SearchScreen> {
     try {
       final results = await _youtubeService.searchSongs(
         query,
-        language: _selectedLanguage?.toLowerCase(),
+        language: _getCurrentLanguage(),
       );
       setState(() => _searchResults = results);
     } catch (e) {
@@ -145,7 +174,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
         if (currentUser == null) {
           _showError('User not found. Please rejoin the room.');
-          return;
+          throw Exception('User not found');
         }
 
         final queueItem = QueueItem(
@@ -166,7 +195,9 @@ class _SearchScreenState extends State<SearchScreen> {
         );
       }
     } catch (e) {
-      _showError('Failed to add to queue: ${e.toString()}');
+      if (mounted) {
+        _showError('Failed to add to queue: ${e.toString()}');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -320,6 +351,24 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
 
+          // Location-based language indicator
+          if (_detectedLanguage != null && _selectedLanguage == null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.location_on, size: 16, color: Colors.grey),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Showing ${_detectedLanguage!.toUpperCase()} music based on your location',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // Language Filter
           SizedBox(
             height: 50,
@@ -330,12 +379,14 @@ class _SearchScreenState extends State<SearchScreen> {
               itemBuilder: (context, index) {
                 final language = _languages[index];
                 final isSelected = _selectedLanguage == language;
+                final isDetected = _detectedLanguage?.toLowerCase() == language.toLowerCase() && _selectedLanguage == null;
 
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
+                    avatar: isDetected ? const Icon(Icons.location_on, size: 16) : null,
                     label: Text(language),
-                    selected: isSelected,
+                    selected: isSelected || isDetected,
                     onSelected: (selected) {
                       setState(() {
                         _selectedLanguage = selected ? language : null;

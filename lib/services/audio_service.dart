@@ -2,10 +2,10 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:http/http.dart' as http;
-import 'package:permission_handler/permission_handler.dart';
 import '../models/song.dart';
 import 'remote_config_service.dart';
 import 'download_service.dart';
+import 'notification_service.dart';
 
 class AudioPlayerService {
   static final AudioPlayerService _instance = AudioPlayerService._internal();
@@ -147,15 +147,9 @@ class AudioPlayerService {
   StreamSubscription<PlayerState>? _loadingStateSubscription;
   Timer? _loadingTimeoutTimer;
 
-  Future<void> _requestNotificationPermission() async {
-    if (await Permission.notification.isDenied) {
-      await Permission.notification.request();
-    }
-  }
-
   Future<void> playSong(Song song, {bool showBlockingLoader = false}) async {
     // Request notification permission for Android 13+
-    await _requestNotificationPermission();
+    await NotificationService.requestPermission();
     try {
       // Check if this song is already buffered
       if (_bufferedNextSong?.videoId == song.videoId) {
