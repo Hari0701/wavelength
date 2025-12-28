@@ -174,6 +174,22 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     }
   }
 
+  String _getMoodDescription(String mood) {
+    final descriptions = {
+      'energetic': 'High energy, ready to conquer the world',
+      'calm': 'Peaceful vibes, perfect for relaxation',
+      'reflective': 'Introspective mood, ideal for deep thoughts',
+      'passionate': 'Intense emotions, feeling everything deeply',
+      'uplifting': 'Positive energy flowing through you',
+      'melancholic': 'Contemplative state, embracing deeper feelings',
+      'joyful': 'Pure happiness radiating from within',
+      'intense': 'Powerful emotions and focused energy',
+      'serene': 'Complete tranquility and inner peace',
+      'adventurous': 'Ready to explore and try new things',
+    };
+    return descriptions[mood.toLowerCase()] ?? 'Your unique cosmic energy today';
+  }
+
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
@@ -728,6 +744,19 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                         color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _getMoodDescription(_cosmicMood!.mood),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.color
+                            ?.withOpacity(0.8),
+                        fontStyle: FontStyle.italic,
                       ),
                     ),
                     if (_cosmicMood!.moonSign != null) ...[

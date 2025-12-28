@@ -54,6 +54,11 @@ class _BirthDataScreenState extends State<BirthDataScreen> {
               surface: Colors.grey[900]!,
               onSurface: Colors.white,
             ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+              ),
+            ),
           ),
           child: child!,
         );
@@ -79,6 +84,11 @@ class _BirthDataScreenState extends State<BirthDataScreen> {
               onPrimary: Colors.white,
               surface: Colors.grey[900]!,
               onSurface: Colors.white,
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+              ),
             ),
           ),
           child: child!,

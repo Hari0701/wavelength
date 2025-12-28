@@ -7,6 +7,7 @@ import '../services/download_service.dart';
 import '../widgets/player_widget.dart';
 import 'search_screen.dart';
 import 'library_screen.dart';
+import 'room_home_feed_screen.dart';
 import 'welcome_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -18,6 +19,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
+  int _selectedIndex = 0;
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
 
@@ -131,6 +133,12 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final screens = [
+      const RoomHomeFeedScreen(), // Home tab
+      const LibraryScreen(), // Library tab
+      const SizedBox.shrink(), // Search (handled by navigation)
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: Consumer<RoomProvider>(
@@ -152,11 +160,19 @@ class _HomeScreenState extends State<HomeScreen>
       ),
       body: Stack(
         children: [
-          // Player Section (full screen)
-          const PlayerWidget(),
+          // Tab content
+          IndexedStack(
+            index: _selectedIndex,
+            children: screens,
+          ),
 
-          // Bottom Sheet Queue (YouTube Music style)
-          DraggableScrollableSheet(
+          // Player overlay (shown when tab is Player)
+          if (_selectedIndex == 3)
+            Stack(
+              children: [
+                const PlayerWidget(),
+                // Bottom Sheet Queue
+                DraggableScrollableSheet(
             controller: _sheetController,
             initialChildSize: 0.08,
             minChildSize: 0.08,
@@ -226,66 +242,6 @@ class _HomeScreenState extends State<HomeScreen>
                                                 ?.withOpacity(0.6),
                                             fontSize: 11,
                                           ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              // Buttons row - positioned below the drag handle
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 8,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceEvenly,
-                                  children: [
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  const LibraryScreen(),
-                                            ),
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.library_music,
-                                          size: 18,
-                                        ),
-                                        label: const Text('Library'),
-                                        style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  const SearchScreen(),
-                                            ),
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.search,
-                                          size: 18,
-                                        ),
-                                        label: const Text('Search'),
-                                        style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                        ),
-                                      ),
                                     ),
                                   ],
                                 ),
@@ -473,6 +429,43 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               );
             },
+          ),
+              ],
+            ),
+        ],
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _selectedIndex,
+        onTap: (index) {
+          if (index == 2) {
+            // Search - navigate to search screen
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const SearchScreen(),
+              ),
+            );
+          } else {
+            setState(() => _selectedIndex = index);
+          }
+        },
+        type: BottomNavigationBarType.fixed,
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.library_music),
+            label: 'Library',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.search),
+            label: 'Search',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.play_circle),
+            label: 'Player',
           ),
         ],
       ),

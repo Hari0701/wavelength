@@ -6,6 +6,7 @@ import '../services/audio_service.dart';
 import '../services/personal_playback_service.dart';
 import '../services/download_service.dart';
 import '../providers/library_provider.dart';
+import '../widgets/mini_player.dart';
 import 'home_feed_screen.dart';
 import 'search_screen.dart';
 import 'library_screen.dart';
@@ -145,7 +146,32 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
         index: _selectedIndex,
         children: screens,
       ),
-      bottomNavigationBar: BottomNavigationBar(
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Mini Player
+          if (_playbackService.currentSong != null)
+            MiniPlayer(
+              currentSong: _playbackService.currentSong!,
+              isPlaying: _playbackService.isPlaying,
+              onTap: () {
+                if (_playbackService.queue.isNotEmpty) {
+                  _sheetController.animateTo(
+                    1.0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOut,
+                  );
+                }
+              },
+              onPlayPause: () async {
+                if (_playbackService.isPlaying) {
+                  await _playbackService.pause();
+                } else {
+                  await _playbackService.play();
+                }
+              },
+            ),
+          BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) {
           if (index == 2) {
@@ -175,6 +201,8 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
           BottomNavigationBarItem(
             icon: Icon(Icons.library_music),
             label: 'Library',
+          ),
+        ],
           ),
         ],
       ),

@@ -162,8 +162,11 @@ class PersonalPlaybackService with ChangeNotifier {
     _currentIndex = index;
     final song = _queue[index].song;
 
-    // Show loading indicator
+    // Show loading indicator and reset position/buffered position
     _isLoading = true;
+    _position = Duration.zero;
+    _bufferedPosition = Duration.zero;
+    _duration = Duration.zero;
     notifyListeners();
 
     try {

@@ -12,6 +12,7 @@ class YouTubeService {
     'tamil': 'IN',
     'telugu': 'IN',
     'malayalam': 'IN',
+    'kannada': 'IN',
     'japanese': 'JP',
     'english': 'US',
   };
@@ -20,9 +21,14 @@ class YouTubeService {
     try {
       final regionCode = language != null ? languageRegions[language.toLowerCase()] : 'US';
 
+      // Add language to search query for better results
+      final searchQuery = language != null && language.toLowerCase() != 'english'
+          ? '$query $language music'
+          : '$query music';
+
       final uri = Uri.parse('$_baseUrl/search').replace(queryParameters: {
         'part': 'snippet',
-        'q': '$query music',
+        'q': searchQuery,
         'type': 'video',
         'videoCategoryId': '10', // Music category
         'maxResults': '20',
@@ -120,6 +126,11 @@ class YouTubeService {
   Future<List<Song>> getTrendingMusic({String language = 'english'}) async {
     try {
       final regionCode = languageRegions[language.toLowerCase()] ?? 'US';
+
+      // For Indian languages, search instead of trending to get language-specific results
+      if (language.toLowerCase() != 'english' && regionCode == 'IN') {
+        return searchSongs('trending', language: language);
+      }
 
       final uri = Uri.parse('$_baseUrl/videos').replace(queryParameters: {
         'part': 'snippet,contentDetails',

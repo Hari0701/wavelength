@@ -60,6 +60,13 @@ class AudioPlayerService {
       return;
     }
 
+    // Request notification permission before initializing AudioService
+    print('Requesting notification permission...');
+    final hasPermission = await NotificationService.requestPermission();
+    if (!hasPermission) {
+      print('⚠️ Notification permission denied - notifications will not show');
+    }
+
     try {
       _audioHandler = await AudioService.init(
         builder: () => CustomAudioHandler(_audioPlayer, this),
@@ -148,8 +155,6 @@ class AudioPlayerService {
   Timer? _loadingTimeoutTimer;
 
   Future<void> playSong(Song song, {bool showBlockingLoader = false}) async {
-    // Request notification permission for Android 13+
-    await NotificationService.requestPermission();
     try {
       // Check if this song is already buffered
       if (_bufferedNextSong?.videoId == song.videoId) {

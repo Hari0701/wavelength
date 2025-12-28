@@ -155,8 +155,12 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _addToQueue(Song song, {bool addNext = false}) async {
     // Prevent duplicate adds
     if (_addingToQueue.contains(song.videoId)) {
+      print('⚠️ Song already being added: ${song.videoId}');
       return;
     }
+
+    print('🔄 Adding to queue: ${song.videoId}');
+    if (!mounted) return;
 
     setState(() {
       _addingToQueue.add(song.videoId);
@@ -185,6 +189,8 @@ class _SearchScreenState extends State<SearchScreen> {
         await roomProvider.addToQueue(queueItem, addNext: addNext);
       }
 
+      print('✅ Successfully added to queue: ${song.videoId}');
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -195,14 +201,18 @@ class _SearchScreenState extends State<SearchScreen> {
         );
       }
     } catch (e) {
+      print('❌ Error adding to queue: $e');
       if (mounted) {
         _showError('Failed to add to queue: ${e.toString()}');
       }
     } finally {
+      // Always remove from loading set, even if unmounted
+      print('🧹 Cleaning up loading state for: ${song.videoId}');
+      _addingToQueue.remove(song.videoId);
+
+      // Only call setState if still mounted
       if (mounted) {
-        setState(() {
-          _addingToQueue.remove(song.videoId);
-        });
+        setState(() {});
       }
     }
   }

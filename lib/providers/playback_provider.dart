@@ -69,6 +69,12 @@ class PlaybackProvider with ChangeNotifier {
       loading,
     ) {
       _isBlockingLoad = loading;
+      // Reset position and buffered position when starting to load a new song
+      if (loading) {
+        _position = Duration.zero;
+        _bufferedPosition = Duration.zero;
+        _duration = Duration.zero;
+      }
       notifyListeners();
     });
 
@@ -77,6 +83,12 @@ class PlaybackProvider with ChangeNotifier {
       loading,
     ) {
       _isBackgroundLoad = loading;
+      // Reset position and buffered position when starting to load a new song
+      if (loading) {
+        _position = Duration.zero;
+        _bufferedPosition = Duration.zero;
+        _duration = Duration.zero;
+      }
       notifyListeners();
     });
 
