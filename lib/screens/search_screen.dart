@@ -5,6 +5,7 @@ import '../models/song.dart';
 import '../models/queue_item.dart';
 import '../services/youtube_service.dart';
 import '../services/personal_playback_service.dart';
+import '../services/astrology_service.dart';
 import '../providers/room_provider.dart';
 import '../providers/library_provider.dart';
 
@@ -23,10 +24,12 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _searchController = TextEditingController();
   final _youtubeService = YouTubeService();
+  final _astrologyService = AstrologyService();
 
   List<Song> _searchResults = [];
   bool _isSearching = false;
   String? _selectedLanguage;
+  CosmicMood? _cosmicMood;
 
   final List<String> _languages = [
     'Tamil',
@@ -40,6 +43,25 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    _loadCosmicMoodAndTrending();
+  }
+
+  Future<void> _loadCosmicMoodAndTrending() async {
+    // Load cosmic mood first
+    try {
+      final mood = await _astrologyService.getCosmicMood();
+      setState(() => _cosmicMood = mood);
+
+      // Load songs based on mood
+      if (mood.genres.isNotEmpty) {
+        await _loadMoodBasedMusic(mood.genres.first);
+        return;
+      }
+    } catch (e) {
+      print('Failed to load cosmic mood: $e');
+    }
+
+    // Fallback to trending if mood fails
     _loadTrending();
   }
 
@@ -58,6 +80,23 @@ class _SearchScreenState extends State<SearchScreen> {
       setState(() => _searchResults = results);
     } catch (e) {
       _showError('Failed to load trending music');
+    } finally {
+      setState(() => _isSearching = false);
+    }
+  }
+
+  Future<void> _loadMoodBasedMusic(String genre) async {
+    setState(() => _isSearching = true);
+    try {
+      final results = await _youtubeService.searchSongs(
+        genre,
+        language: _selectedLanguage?.toLowerCase(),
+      );
+      setState(() => _searchResults = results);
+    } catch (e) {
+      _showError('Failed to load mood-based music');
+      // Fallback to trending
+      _loadTrending();
     } finally {
       setState(() => _isSearching = false);
     }

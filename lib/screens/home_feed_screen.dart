@@ -6,11 +6,13 @@ import '../services/history_service.dart';
 import '../services/personal_playback_service.dart';
 import '../services/youtube_service.dart';
 import '../services/recommendation_service.dart';
+import '../services/astrology_service.dart';
 import '../models/song.dart';
 import '../models/user.dart';
 import '../models/playlist.dart';
 import 'search_screen.dart';
 import 'playlist_detail_screen.dart';
+import 'birth_data_screen.dart';
 
 class HomeFeedScreen extends StatefulWidget {
   final User user;
@@ -25,14 +27,18 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   final HistoryService _historyService = HistoryService();
   final YouTubeService _youtubeService = YouTubeService();
   final RecommendationService _recommendationService = RecommendationService();
+  final AstrologyService _astrologyService = AstrologyService();
   List<Song> _recommendations = [];
   List<Song> _smartRecommendations = [];
+  List<Song> _cosmicMoodSongs = [];
   List<Song> _recentlyPlayed = [];
   List<Song> _likedSongs = [];
   List<Song> _downloadedSongs = [];
   List<Song> _locationBasedSongs = [];
   List<Playlist> _playlists = [];
   bool _isLoading = true;
+  bool _isLoadingMood = false;
+  CosmicMood? _cosmicMood;
   final String _userLocation =
       'Tamil'; // Default location/language (can be updated based on actual location later)
 
@@ -46,6 +52,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     setState(() => _isLoading = true);
 
     try {
+      // Load cosmic mood first
+      await _loadCosmicMood();
+
       // Load user's listening history recommendations
       final recommendations = await _historyService.getRecommendations(
         widget.user.id,
@@ -105,6 +114,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
       // Debug logging
       print('📊 Home Feed Loaded:');
+      print('  - Cosmic Mood: ${_cosmicMood?.mood ?? 'N/A'}');
+      print('  - Mood Songs: ${_cosmicMoodSongs.length}');
       print('  - Recommendations: ${recommendations.length}');
       print('  - Smart Recommendations (ML): ${smartRecommendations.length}');
       print('  - Recently Played: ${recentlyPlayed.length}');
@@ -115,6 +126,51 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     } catch (e) {
       print('❌ Error loading feed: $e');
       setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadCosmicMood({bool forceRefresh = false}) async {
+    setState(() => _isLoadingMood = true);
+
+    try {
+      final mood = await _astrologyService.getCosmicMood(
+        forceRefresh: forceRefresh,
+      );
+
+      // Load songs based on mood genres
+      List<Song> moodSongs = [];
+      if (mood.genres.isNotEmpty) {
+        try {
+          // Search for songs matching the mood genres
+          final genreQuery = mood.genres.first;
+          moodSongs = await _youtubeService.searchSongs(genreQuery);
+        } catch (e) {
+          print('Error loading mood songs: $e');
+        }
+      }
+
+      setState(() {
+        _cosmicMood = mood;
+        _cosmicMoodSongs = moodSongs.take(15).toList();
+        _isLoadingMood = false;
+      });
+    } catch (e) {
+      print('Error loading cosmic mood: $e');
+      setState(() => _isLoadingMood = false);
+    }
+  }
+
+  Future<void> _navigateToBirthDataScreen() async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const BirthDataScreen(),
+      ),
+    );
+
+    if (result == true) {
+      // Birth data was updated, refresh mood
+      _loadCosmicMood(forceRefresh: true);
     }
   }
 
@@ -176,6 +232,11 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 ),
 
                 const Divider(height: 1),
+
+                // Cosmic Mood Section (FIRST SECTION)
+                if (_cosmicMood != null) ...[
+                  _buildCosmicMoodSection(),
+                ],
 
                 // Most Played / Recommendations (Frequent)
                 if (_recommendations.isNotEmpty) ...[
@@ -595,6 +656,157 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildCosmicMoodSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Cosmic Mood Header with refresh button
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Theme.of(context).colorScheme.primary,
+                      Theme.of(context).colorScheme.primary.withOpacity(0.6),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.nightlight_round,
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'Your Cosmic Mood',
+                          style:
+                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () => _loadCosmicMood(forceRefresh: true),
+                          child: _isLoadingMood
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.refresh,
+                                  size: 20,
+                                  color: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.color,
+                                ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _cosmicMood!.mood.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                    if (_cosmicMood!.moonSign != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Moon in ${_cosmicMood!.moonSign}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.color
+                              ?.withOpacity(0.7),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.settings, size: 20),
+                onPressed: _navigateToBirthDataScreen,
+                tooltip: 'Update birth data',
+              ),
+            ],
+          ),
+        ),
+
+        // Mood-based songs
+        if (_cosmicMoodSongs.isNotEmpty)
+          SizedBox(
+            height: 200,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: _cosmicMoodSongs.length,
+              itemBuilder: (context, index) {
+                return _buildRecommendationCard(_cosmicMoodSongs[index]);
+              },
+            ),
+          ),
+
+        // Empty state with prompt to add birth data
+        if (_cosmicMoodSongs.isEmpty && !_isLoadingMood)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Theme.of(context).dividerColor,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.music_note,
+                    color: Theme.of(context).textTheme.bodyMedium?.color,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Add birth data for more accurate mood recommendations',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _navigateToBirthDataScreen,
+                    child: const Text('Setup'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        const SizedBox(height: 16),
+      ],
     );
   }
 }
