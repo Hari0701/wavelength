@@ -22,7 +22,15 @@ class MiniPlayer extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 64,
-        color: Theme.of(context).cardColor,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          border: Border(
+            top: BorderSide(
+              color: Theme.of(context).dividerColor,
+              width: 1,
+            ),
+          ),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
           children: [

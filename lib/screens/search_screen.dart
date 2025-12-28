@@ -196,7 +196,6 @@ class _SearchScreenState extends State<SearchScreen> {
           SnackBar(
             content: Text(addNext ? 'Added to play next' : 'Added to queue'),
             duration: const Duration(seconds: 1),
-            backgroundColor: Colors.green,
           ),
         );
       }

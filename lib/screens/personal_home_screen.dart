@@ -149,26 +149,25 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Mini Player
-          if (_playbackService.currentSong != null)
-            MiniPlayer(
-              currentSong: _playbackService.currentSong!,
-              isPlaying: _playbackService.isPlaying,
-              onTap: () {
-                if (_playbackService.queue.isNotEmpty) {
-                  _sheetController.animateTo(
-                    1.0,
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeOut,
-                  );
-                }
-              },
-              onPlayPause: () async {
-                if (_playbackService.isPlaying) {
-                  await _playbackService.pause();
-                } else {
-                  await _playbackService.play();
-                }
+          // Mini Player - only show on Home tab
+          if (_selectedIndex == 0 && _playbackService.currentSong != null)
+            Consumer<PersonalPlaybackService>(
+              builder: (context, playback, _) {
+                return MiniPlayer(
+                  currentSong: playback.currentSong!,
+                  isPlaying: playback.isPlaying,
+                  onTap: () {
+                    // Navigate to Player tab
+                    setState(() => _selectedIndex = 1);
+                  },
+                  onPlayPause: () async {
+                    if (playback.isPlaying) {
+                      await playback.pause();
+                    } else {
+                      await playback.play();
+                    }
+                  },
+                );
               },
             ),
           BottomNavigationBar(

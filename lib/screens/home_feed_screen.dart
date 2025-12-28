@@ -469,22 +469,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Pull down to refresh or search for songs',
+                          'Pull down to refresh or use search above',
                           style: Theme.of(context).textTheme.bodyMedium,
                           textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const SearchScreen(),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.search),
-                          label: const Text('Search Music'),
                         ),
                       ],
                     ),

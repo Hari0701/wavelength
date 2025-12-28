@@ -9,6 +9,7 @@ import '../services/astrology_service.dart';
 import '../services/youtube_service.dart';
 import 'library_screen.dart';
 import 'birth_data_screen.dart';
+import 'search_screen.dart';
 
 class RoomHomeFeedScreen extends StatefulWidget {
   const RoomHomeFeedScreen({super.key});
@@ -103,7 +104,48 @@ class _RoomHomeFeedScreenState extends State<RoomHomeFeedScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 16),
+                // Search Bar
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: InkWell(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SearchScreen(),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Theme.of(context).dividerColor,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.search,
+                            color: Theme.of(context).textTheme.bodyMedium?.color,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Search songs...',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                const Divider(height: 1),
 
                 // Cosmic Mood Section
                 if (_cosmicMood != null) _buildCosmicMoodSection(),
@@ -314,9 +356,7 @@ class _RoomHomeFeedScreenState extends State<RoomHomeFeedScreen> {
             HorizontalSongSection(
               title: '',
               songs: _cosmicMoodSongs,
-              onViewAll: () {
-                // No view all for cosmic mood songs
-              },
+              showViewAll: false,
               onSongTap: (song) {
                 final room = context.read<RoomProvider>();
                 _playSong(context, song, room);

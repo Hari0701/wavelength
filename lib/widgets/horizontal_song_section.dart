@@ -5,15 +5,17 @@ import '../models/song.dart';
 class HorizontalSongSection extends StatelessWidget {
   final String title;
   final List<Song> songs;
-  final VoidCallback onViewAll;
+  final VoidCallback? onViewAll;
   final Function(Song) onSongTap;
+  final bool showViewAll;
 
   const HorizontalSongSection({
     super.key,
     required this.title,
     required this.songs,
-    required this.onViewAll,
+    this.onViewAll,
     required this.onSongTap,
+    this.showViewAll = true,
   });
 
   @override
@@ -29,24 +31,26 @@ class HorizontalSongSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Section Header
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              TextButton(
-                onPressed: onViewAll,
-                child: const Text('View All'),
-              ),
-            ],
+        if (title.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                if (showViewAll && onViewAll != null)
+                  TextButton(
+                    onPressed: onViewAll,
+                    child: const Text('View All'),
+                  ),
+              ],
+            ),
           ),
-        ),
         // Horizontal Scrollable Grid (4 columns visible)
         SizedBox(
           height: 200, // Height for 2 rows of songs

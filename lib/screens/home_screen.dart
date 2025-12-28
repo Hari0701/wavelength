@@ -135,8 +135,9 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     final screens = [
       const RoomHomeFeedScreen(), // Home tab
-      const LibraryScreen(), // Library tab
+      const SizedBox.shrink(), // Player (shown as overlay)
       const SizedBox.shrink(), // Search (handled by navigation)
+      const LibraryScreen(), // Library tab
     ];
 
     return Scaffold(
@@ -167,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
 
           // Player overlay (shown when tab is Player)
-          if (_selectedIndex == 3)
+          if (_selectedIndex == 1)
             Stack(
               children: [
                 const PlayerWidget(),
@@ -456,16 +457,16 @@ class _HomeScreenState extends State<HomeScreen>
             label: 'Home',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.library_music),
-            label: 'Library',
+            icon: Icon(Icons.play_circle),
+            label: 'Player',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.search),
             label: 'Search',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.play_circle),
-            label: 'Player',
+            icon: Icon(Icons.library_music),
+            label: 'Library',
           ),
         ],
       ),
