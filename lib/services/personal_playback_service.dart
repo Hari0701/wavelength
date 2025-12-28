@@ -18,11 +18,13 @@ class PersonalPlaybackService with ChangeNotifier {
   bool _isLoading = false;  // Track loading state
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+  Duration _bufferedPosition = Duration.zero;
   User? _currentUser;
 
   // Stream subscriptions for proper cleanup
   StreamSubscription? _playerStateSubscription;
   StreamSubscription? _positionSubscription;
+  StreamSubscription? _bufferedPositionSubscription;
   StreamSubscription? _completionSubscription;
 
   List<QueueItem> get queue => _queue;
@@ -34,6 +36,7 @@ class PersonalPlaybackService with ChangeNotifier {
   bool get isLoading => _isLoading;  // Expose loading state
   Duration get position => _position;
   Duration get duration => _duration;
+  Duration get bufferedPosition => _bufferedPosition;
   User? get currentUser => _currentUser;
 
   void initialize(User user) {
@@ -48,6 +51,7 @@ class PersonalPlaybackService with ChangeNotifier {
     // Cancel any existing subscriptions before creating new ones
     _playerStateSubscription?.cancel();
     _positionSubscription?.cancel();
+    _bufferedPositionSubscription?.cancel();
     _completionSubscription?.cancel();
 
     // Listen to playback state
@@ -68,6 +72,12 @@ class PersonalPlaybackService with ChangeNotifier {
       if (currentDuration != null && currentDuration != _duration) {
         _duration = currentDuration;
       }
+      notifyListeners();
+    });
+
+    // Listen to buffered position
+    _bufferedPositionSubscription = _audioService.bufferedPositionStream.listen((bufferedPos) {
+      _bufferedPosition = bufferedPos;
       notifyListeners();
     });
 
@@ -249,9 +259,11 @@ class PersonalPlaybackService with ChangeNotifier {
     // Cancel all stream subscriptions
     _playerStateSubscription?.cancel();
     _positionSubscription?.cancel();
+    _bufferedPositionSubscription?.cancel();
     _completionSubscription?.cancel();
     _playerStateSubscription = null;
     _positionSubscription = null;
+    _bufferedPositionSubscription = null;
     _completionSubscription = null;
 
     // Clear notification callbacks when leaving personal mode

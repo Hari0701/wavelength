@@ -93,37 +93,71 @@ class _PersonalPlayerWidgetState extends State<PersonalPlayerWidget> {
 
                     const SizedBox(height: 16),
 
-                    // Seek Bar
+                    // Seek Bar with Buffer Indicator
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Column(
                         children: [
-                          SliderTheme(
-                            data: SliderThemeData(
-                              trackHeight: 3,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 6,
+                          Stack(
+                            alignment: Alignment.centerLeft,
+                            children: [
+                              // Background track
+                              Container(
+                                height: 3,
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[800],
+                                  borderRadius: BorderRadius.circular(1.5),
+                                ),
                               ),
-                              overlayShape: const RoundSliderOverlayShape(
-                                overlayRadius: 16,
-                              ),
-                            ),
-                            child: Slider(
-                              value: playback.position.inMilliseconds
-                                  .toDouble()
-                                  .clamp(
-                                    0.0,
-                                    playback.duration.inMilliseconds
-                                        .toDouble()
-                                        .clamp(1.0, double.infinity),
+
+                              // Buffered progress indicator (white/gray line)
+                              FractionallySizedBox(
+                                widthFactor: playback.duration.inMilliseconds > 0
+                                    ? (playback.bufferedPosition.inMilliseconds /
+                                        playback.duration.inMilliseconds)
+                                        .clamp(0.0, 1.0)
+                                    : 0.0,
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  height: 3,
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey[600],
+                                    borderRadius: BorderRadius.circular(1.5),
                                   ),
-                              max: playback.duration.inMilliseconds
-                                  .toDouble()
-                                  .clamp(1.0, double.infinity),
-                              onChanged: (value) {
-                                playback.seek(Duration(milliseconds: value.toInt()));
-                              },
-                            ),
+                                ),
+                              ),
+
+                              // Actual slider for playback position
+                              SliderTheme(
+                                data: SliderThemeData(
+                                  trackHeight: 3,
+                                  activeTrackColor: Theme.of(context).colorScheme.primary,
+                                  inactiveTrackColor: Colors.transparent,
+                                  thumbShape: const RoundSliderThumbShape(
+                                    enabledThumbRadius: 6,
+                                  ),
+                                  overlayShape: const RoundSliderOverlayShape(
+                                    overlayRadius: 16,
+                                  ),
+                                ),
+                                child: Slider(
+                                  value: playback.position.inMilliseconds
+                                      .toDouble()
+                                      .clamp(
+                                        0.0,
+                                        playback.duration.inMilliseconds
+                                            .toDouble()
+                                            .clamp(1.0, double.infinity),
+                                      ),
+                                  max: playback.duration.inMilliseconds
+                                      .toDouble()
+                                      .clamp(1.0, double.infinity),
+                                  onChanged: (value) {
+                                    playback.seek(Duration(milliseconds: value.toInt()));
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 8),

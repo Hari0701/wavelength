@@ -16,6 +16,7 @@ class PlaybackProvider with ChangeNotifier {
   bool _isPlaying = false;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+  Duration _bufferedPosition = Duration.zero;
   Song? _currentSong;
 
   // Two types of loading
@@ -24,6 +25,7 @@ class PlaybackProvider with ChangeNotifier {
   bool _isSyncing = false; // Syncing state from other user
 
   StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<Duration>? _bufferedPositionSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
   StreamSubscription<bool>? _blockingLoadSubscription;
   StreamSubscription<bool>? _backgroundLoadSubscription;
@@ -32,6 +34,7 @@ class PlaybackProvider with ChangeNotifier {
   bool get isPlaying => _isPlaying;
   Duration get position => _position;
   Duration get duration => _duration;
+  Duration get bufferedPosition => _bufferedPosition;
   Song? get currentSong => _currentSong;
   bool get isBlockingLoad => _isBlockingLoad;
   bool get isBackgroundLoad => _isBackgroundLoad;
@@ -44,6 +47,12 @@ class PlaybackProvider with ChangeNotifier {
     // Listen to position changes
     _positionSubscription = _audioService.positionStream.listen((pos) {
       _position = pos;
+      notifyListeners();
+    });
+
+    // Listen to buffered position changes
+    _bufferedPositionSubscription = _audioService.bufferedPositionStream.listen((bufferedPos) {
+      _bufferedPosition = bufferedPos;
       notifyListeners();
     });
 
@@ -143,6 +152,7 @@ class PlaybackProvider with ChangeNotifier {
   @override
   void dispose() {
     _positionSubscription?.cancel();
+    _bufferedPositionSubscription?.cancel();
     _playerStateSubscription?.cancel();
     _blockingLoadSubscription?.cancel();
     _backgroundLoadSubscription?.cancel();

@@ -12,6 +12,11 @@ class AudioPlayerService {
   factory AudioPlayerService() => _instance;
   AudioPlayerService._internal();
 
+  // ExoPlayer (Android) default buffer config:
+  // - Min buffer: ~15-30 seconds
+  // - Max buffer: ~50-60 seconds
+  // - Adaptive based on network conditions
+  // iOS AVPlayer uses similar adaptive buffering
   final AudioPlayer _audioPlayer = AudioPlayer();
   final AudioPlayer _nextAudioPlayer = AudioPlayer(); // Buffer for next song
   AudioHandler? _audioHandler;
@@ -68,6 +73,17 @@ class AudioPlayerService {
           androidNotificationIcon: 'drawable/ic_notification',  // Simple monochrome icon
         ),
       );
+
+      // Monitor buffering for debugging
+      _audioPlayer.bufferedPositionStream.listen((buffered) {
+        final duration = _audioPlayer.duration ?? Duration.zero;
+        if (duration.inSeconds > 0) {
+          final bufferSeconds = buffered.inSeconds;
+          final totalSeconds = duration.inSeconds;
+          print('🔵 Buffer: ${bufferSeconds}s / ${totalSeconds}s (${(bufferSeconds / totalSeconds * 100).toStringAsFixed(1)}%)');
+        }
+      });
+
       _initialized = true;
       print('AudioPlayerService initialized');
     } catch (e) {
@@ -317,8 +333,10 @@ class AudioPlayerService {
       await _audioPlayer.seek(position);
 
   Duration get position => _audioPlayer.position;
+  Duration get bufferedPosition => _audioPlayer.bufferedPosition;
   Duration? get duration => _audioPlayer.duration;
   Stream<Duration> get positionStream => _audioPlayer.positionStream;
+  Stream<Duration> get bufferedPositionStream => _audioPlayer.bufferedPositionStream;
   Stream<PlayerState> get playerStateStream => _audioPlayer.playerStateStream;
   Stream<void> get playbackCompletedStream => _audioPlayer.playerStateStream
       .where((state) => state.processingState == ProcessingState.completed);
@@ -369,12 +387,7 @@ class AudioPlayerService {
 
     print('⚡ Playing buffered song instantly: ${_bufferedNextSong!.title}');
 
-    // Swap players: buffered becomes current
-    final tempPlayer = _audioPlayer;
-    // Note: We can't actually swap AudioPlayer instances in just_audio
-    // So we'll use a different approach - copy the audio source
-
-    // Instead, just use the buffered source
+    // Use the buffered audio source from the next player
     final bufferedSource = _nextAudioPlayer.audioSource;
     if (bufferedSource != null) {
       await _audioPlayer.setAudioSource(bufferedSource);

@@ -5,9 +5,12 @@ import '../providers/library_provider.dart';
 import '../services/history_service.dart';
 import '../services/personal_playback_service.dart';
 import '../services/youtube_service.dart';
+import '../services/recommendation_service.dart';
 import '../models/song.dart';
 import '../models/user.dart';
+import '../models/playlist.dart';
 import 'search_screen.dart';
+import 'playlist_detail_screen.dart';
 
 class HomeFeedScreen extends StatefulWidget {
   final User user;
@@ -21,9 +24,14 @@ class HomeFeedScreen extends StatefulWidget {
 class _HomeFeedScreenState extends State<HomeFeedScreen> {
   final HistoryService _historyService = HistoryService();
   final YouTubeService _youtubeService = YouTubeService();
+  final RecommendationService _recommendationService = RecommendationService();
   List<Song> _recommendations = [];
+  List<Song> _smartRecommendations = [];
   List<Song> _recentlyPlayed = [];
+  List<Song> _likedSongs = [];
+  List<Song> _downloadedSongs = [];
   List<Song> _locationBasedSongs = [];
+  List<Playlist> _playlists = [];
   bool _isLoading = true;
   final String _userLocation =
       'Tamil'; // Default location/language (can be updated based on actual location later)
@@ -48,6 +56,30 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         limit: 10,
       );
 
+      // Load liked songs from LibraryProvider
+      final library = context.read<LibraryProvider>();
+      final likedSongs = library.likedSongs.take(10).toList();
+
+      // Load downloaded songs from LibraryProvider
+      final downloadedSongs = library.downloads
+          .take(10)
+          .map((downloadedSong) => downloadedSong.toSong())
+          .toList();
+
+      // Load playlists from LibraryProvider
+      final playlists = library.playlists.take(5).toList();
+
+      // Load ML-based smart recommendations
+      List<Song> smartRecommendations = [];
+      try {
+        smartRecommendations = await _recommendationService.getPersonalizedRecommendations(
+          widget.user.id,
+          limit: 15,
+        );
+      } catch (e) {
+        print('Error loading smart recommendations: $e');
+      }
+
       // Load location-based songs (trending in user's location)
       // This shows popular songs in the user's region/language
       // ALWAYS load these to ensure home is never empty
@@ -62,7 +94,11 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
       setState(() {
         _recommendations = recommendations;
+        _smartRecommendations = smartRecommendations;
         _recentlyPlayed = recentlyPlayed;
+        _likedSongs = likedSongs;
+        _downloadedSongs = downloadedSongs;
+        _playlists = playlists;
         _locationBasedSongs = locationBasedSongs.take(15).toList();
         _isLoading = false;
       });
@@ -70,7 +106,11 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
       // Debug logging
       print('📊 Home Feed Loaded:');
       print('  - Recommendations: ${recommendations.length}');
+      print('  - Smart Recommendations (ML): ${smartRecommendations.length}');
       print('  - Recently Played: ${recentlyPlayed.length}');
+      print('  - Liked Songs: ${likedSongs.length}');
+      print('  - Downloaded: ${downloadedSongs.length}');
+      print('  - Playlists: ${playlists.length}');
       print('  - Location-based: ${locationBasedSongs.length}');
     } catch (e) {
       print('❌ Error loading feed: $e');
@@ -137,12 +177,12 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
                 const Divider(height: 1),
 
-                // Most Played / Recommendations
+                // Most Played / Recommendations (Frequent)
                 if (_recommendations.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(
-                      'Your Top Picks',
+                      'Frequently Played',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -158,6 +198,128 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         return _buildRecommendationCard(
                           _recommendations[index],
                         );
+                      },
+                    ),
+                  ),
+                ],
+
+                // Smart Recommendations (ML-based)
+                if (_smartRecommendations.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.auto_awesome,
+                          size: 20,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Made For You',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 200,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _smartRecommendations.length,
+                      itemBuilder: (context, index) {
+                        return _buildRecommendationCard(
+                          _smartRecommendations[index],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+
+                // Liked Songs
+                if (_likedSongs.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Liked Songs',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 200,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _likedSongs.length,
+                      itemBuilder: (context, index) {
+                        return _buildRecommendationCard(
+                          _likedSongs[index],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+
+                // Downloaded Songs
+                if (_downloadedSongs.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Downloaded',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.offline_pin,
+                          size: 20,
+                          color: Colors.green,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 200,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _downloadedSongs.length,
+                      itemBuilder: (context, index) {
+                        return _buildRecommendationCard(
+                          _downloadedSongs[index],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+
+                // Playlists
+                if (_playlists.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Your Playlists',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 200,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _playlists.length,
+                      itemBuilder: (context, index) {
+                        return _buildPlaylistCard(_playlists[index]);
                       },
                     ),
                   ),
@@ -207,7 +369,11 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
                 // Empty state (only show if all sections are empty)
                 if (_recommendations.isEmpty &&
+                    _smartRecommendations.isEmpty &&
                     _recentlyPlayed.isEmpty &&
+                    _likedSongs.isEmpty &&
+                    _downloadedSongs.isEmpty &&
+                    _playlists.isEmpty &&
                     _locationBasedSongs.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(32),
@@ -370,6 +536,65 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           print('Error adding to queue: $e');
         }
       },
+    );
+  }
+
+  Widget _buildPlaylistCard(Playlist playlist) {
+    return Container(
+      width: 160,
+      margin: const EdgeInsets.only(right: 12),
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PlaylistDetailScreen(playlist: playlist),
+            ),
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Playlist cover (stacked thumbnails or default icon)
+            Container(
+              width: 160,
+              height: 120,
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardTheme.color,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: playlist.songs.isEmpty
+                  ? Icon(
+                      Icons.queue_music,
+                      size: 48,
+                      color: Theme.of(context).colorScheme.primary,
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Icon(
+                        Icons.playlist_play,
+                        size: 48,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              playlist.name,
+              style: Theme.of(context).textTheme.titleSmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${playlist.songs.length} songs',
+              style: Theme.of(context).textTheme.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

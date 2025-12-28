@@ -20,6 +20,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   final _codeController = TextEditingController();
   bool _isLoading = false;
   static const String _nameKey = 'user_name';
+  static const String _userIdKey = 'user_id'; // Persistent user ID for personal mode
   static const String _defaultEmoji = '🎵'; // Fixed emoji for all users
 
   @override
@@ -43,6 +44,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     await prefs.setString(_nameKey, name);
   }
 
+  // Get or create a persistent user ID for personal mode
+  // This ensures the same user gets the same ID across app restarts
+  Future<String> _getOrCreateUserId() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    // Try to get existing user ID
+    String? userId = prefs.getString(_userIdKey);
+
+    // If no existing ID, create a new one and save it
+    if (userId == null || userId.isEmpty) {
+      userId = const Uuid().v4();
+      await prefs.setString(_userIdKey, userId);
+      print('📝 Created new persistent user ID: $userId');
+    } else {
+      print('✅ Using existing user ID: $userId');
+    }
+
+    return userId;
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -64,8 +85,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       // Save name for next time
       await _saveName(name);
 
+      // Get or create persistent user ID (stays same across app restarts)
+      final userId = await _getOrCreateUserId();
+
       final user = User(
-        id: const Uuid().v4(),
+        id: userId, // ✅ Use persistent ID instead of new UUID
         name: name,
         emoji: _defaultEmoji,
       );
