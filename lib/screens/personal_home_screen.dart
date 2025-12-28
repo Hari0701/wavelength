@@ -116,17 +116,13 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
   Widget build(BuildContext context) {
     // Only Home and Player screens (no Queue tab anymore)
     final screens = [
-      ChangeNotifierProvider.value(
-        value: _playbackService,
-        child: HomeFeedScreen(user: widget.user),
-      ),
-      ChangeNotifierProvider.value(
-        value: _playbackService,
-        child: _buildPlayerWithQueue(),
-      ),
+      HomeFeedScreen(user: widget.user),
+      _buildPlayerWithQueue(),
     ];
 
-    return Scaffold(
+    return ChangeNotifierProvider.value(
+      value: _playbackService,
+      child: Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
@@ -202,9 +198,10 @@ class _PersonalHomeScreenState extends State<PersonalHomeScreen> {
             label: 'Library',
           ),
         ],
-          ),
+      ),
         ],
       ),
+    ),
     );
   }
 
