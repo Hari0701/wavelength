@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/song.dart';
+import '../theme/app_theme.dart';
+import 'animated_widgets.dart';
 
 class HorizontalSongSection extends StatelessWidget {
   final String title;
@@ -30,58 +32,68 @@ class HorizontalSongSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Section Header
+        // Section Header with animation
         if (title.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                ),
-                if (showViewAll && onViewAll != null)
-                  TextButton(
-                    onPressed: onViewAll,
-                    child: const Text('View All'),
+          FadeInAnimation(
+            duration: AppTheme.durationFast,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spacing16,
+                vertical: AppTheme.spacing12,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-              ],
+                  if (showViewAll && onViewAll != null)
+                    TextButton(
+                      onPressed: onViewAll,
+                      child: const Text('View All'),
+                    ),
+                ],
+              ),
             ),
           ),
-        // Horizontal Scrollable Grid (4 columns visible)
+        // Horizontal Scrollable Grid with improved spacing
         SizedBox(
-          height: 200, // Height for 2 rows of songs
+          height: 200,
           child: GridView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacing12),
             scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2, // 2 rows
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.0, // Square tiles
+              crossAxisCount: 2,
+              mainAxisSpacing: AppTheme.spacing12,
+              crossAxisSpacing: AppTheme.spacing12,
+              childAspectRatio: 1.0,
             ),
             itemCount: displaySongs.length,
             itemBuilder: (context, index) {
               final song = displaySongs[index];
-              return _buildSongTile(context, song);
+              return AnimatedListItem(
+                index: index,
+                baseDelay: 30,
+                child: _buildSongTile(context, song),
+              );
             },
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppTheme.spacing16),
       ],
     );
   }
 
   Widget _buildSongTile(BuildContext context, Song song) {
-    return GestureDetector(
+    return BouncingButton(
       onTap: () => onSongTap(song),
       child: Container(
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(8),
+          color: AppTheme.cardColor,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          boxShadow: AppTheme.elevationLow,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,49 +102,75 @@ class HorizontalSongSection extends StatelessWidget {
             Expanded(
               child: ClipRRect(
                 borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(8),
+                  top: Radius.circular(AppTheme.radiusSmall),
                 ),
-                child: CachedNetworkImage(
-                  imageUrl: song.thumbnailUrl,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  placeholder: (context, url) => Container(
-                    color: Theme.of(context).cardColor,
-                    child: const Center(
-                      child: CircularProgressIndicator(),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CachedNetworkImage(
+                      imageUrl: song.thumbnailUrl,
+                      fit: BoxFit.cover,
+                      placeholder: (context, url) => Container(
+                        color: AppTheme.surfaceColor,
+                        child: const Center(
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      ),
+                      errorWidget: (context, url, error) => Container(
+                        color: AppTheme.surfaceColor,
+                        child: const Icon(
+                          Icons.music_note,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
                     ),
-                  ),
-                  errorWidget: (context, url, error) => Container(
-                    color: Theme.of(context).cardColor,
-                    child: const Icon(Icons.music_note),
-                  ),
+                    // Subtle gradient overlay for better text contrast
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: Container(
+                        height: 40,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withOpacity(0.4),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            // Song Info
+            // Song Info with improved spacing
             Padding(
-              padding: const EdgeInsets.all(8.0),
+              padding: const EdgeInsets.all(AppTheme.spacing8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     song.title,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimary,
                         ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: AppTheme.spacing2),
                   Text(
                     song.channelName,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.color
-                              ?.withOpacity(0.7),
-                          fontSize: 10,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppTheme.textTertiary,
                         ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
