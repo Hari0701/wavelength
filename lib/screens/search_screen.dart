@@ -30,6 +30,7 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _isSearching = false;
   String? _selectedLanguage;
   CosmicMood? _cosmicMood;
+  final Set<String> _addingToQueue = {}; // Track songs being added
 
   final List<String> _languages = [
     'Tamil',
@@ -123,6 +124,15 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _addToQueue(Song song, {bool addNext = false}) async {
+    // Prevent duplicate adds
+    if (_addingToQueue.contains(song.videoId)) {
+      return;
+    }
+
+    setState(() {
+      _addingToQueue.add(song.videoId);
+    });
+
     try {
       if (widget.isPersonalMode) {
         // Personal mode
@@ -133,7 +143,10 @@ class _SearchScreenState extends State<SearchScreen> {
         final roomProvider = context.read<RoomProvider>();
         final currentUser = roomProvider.currentUser;
 
-        if (currentUser == null) return;
+        if (currentUser == null) {
+          _showError('User not found. Please rejoin the room.');
+          return;
+        }
 
         final queueItem = QueueItem(
           song: song,
@@ -148,11 +161,18 @@ class _SearchScreenState extends State<SearchScreen> {
           SnackBar(
             content: Text(addNext ? 'Added to play next' : 'Added to queue'),
             duration: const Duration(seconds: 1),
+            backgroundColor: Colors.green,
           ),
         );
       }
     } catch (e) {
-      _showError('Failed to add to queue');
+      _showError('Failed to add to queue: ${e.toString()}');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _addingToQueue.remove(song.videoId);
+        });
+      }
     }
   }
 
@@ -359,8 +379,11 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildSongTile(Song song) {
+    final isAdding = _addingToQueue.contains(song.videoId);
+
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      enabled: !isAdding,
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(4),
         child: CachedNetworkImage(
@@ -388,11 +411,17 @@ class _SearchScreenState extends State<SearchScreen> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: IconButton(
-        icon: const Icon(Icons.more_vert),
-        onPressed: () => _showAddOptions(song),
-      ),
-      onTap: () => _addToQueue(song, addNext: true),
+      trailing: isAdding
+          ? const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : IconButton(
+              icon: const Icon(Icons.more_vert),
+              onPressed: () => _showAddOptions(song),
+            ),
+      onTap: isAdding ? null : () => _addToQueue(song, addNext: true),
     );
   }
 }
