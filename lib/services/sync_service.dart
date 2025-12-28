@@ -95,7 +95,8 @@ class SyncService {
         await _audioService.seek(Duration.zero);
 
         // Update Firebase to confirm position is at 0
-        await _roomProvider.updatePlaybackState(
+        await _firebaseService.updatePlaybackState(
+          code: _currentRoomCode!,
           positionMs: 0,
           isPlaying: room.isPlaying,
         );
